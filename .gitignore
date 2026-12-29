@@ -10,4 +10,5 @@ out/
 *.key
 application-local.*
 __pycache__/
+.bear-local/
 .DS_Store
