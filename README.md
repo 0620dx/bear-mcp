@@ -6,7 +6,15 @@ Java 17 · Spring Boot 3.5 · Spring AI 1.1 · MCP stdio · Gradle
 
 > **v0.1 本地演示。** MCP 握手、工具发现、调用、参数校验、权限计算和审计输出均实际执行。业务数据全部为合成样例，问数使用确定性适配器，无需模型密钥、数据库或企业账号。它不是可直接上线的多用户授权服务。
 
-## 先运行，再看差异
+## 先打开调试台（无需 Codex）
+
+在项目根目录执行 `./gradlew lab`，Windows PowerShell 可用 `.\gradlew.bat -PuseHuaweiMirror lab`。打开 [本机调试台](http://127.0.0.1:18080/)，按 Ctrl+C 关闭。端口被占用时先设置环境变量 `BEAR_LAB_PORT`。此入口只绑定本机、仅使用样例，不是面向客户端的 MCP HTTP 服务。
+
+试试：财务专员 → COD 回款核对 → 切换到站点错配；再试库存查询 → 试用无权站点 QA。页面和 HTTP 请求都能验证权限，不需要安装插件。
+
+**开发入口**：[需求与里程碑](docs/product.md) · [架构和数据设计](docs/architecture.md) · [HTTP 接口和验收](docs/http.md) · [多人协作](CONTRIBUTING.md) · [AI 工作约定](AGENTS.md)
+
+## 验证 MCP 标准输入输出
 
 准备 JDK 17。执行端到端测试还需要 Python 3.9+，无第三方包。首次构建会下载 Gradle 和依赖。
 
@@ -83,7 +91,7 @@ flowchart LR
 
 - [Capability](src/main/java/dev/bearmcp/Capability.java) 定义工具契约和所需的业务动作。客户端只能传业务参数，不能传入身份或授权范围。
 - [Grant](src/main/java/dev/bearmcp/Grant.java) 要求同一工具的每项必需动作在同一站点有效。[Gateway](src/main/java/dev/bearmcp/Gateway.java) 调用时重新取授权快照，而非信任已返回的列表。
-- [AnalyticsAgent](src/main/java/dev/bearmcp/AnalyticsAgent.java) 是问数适配器接口。当前只支持一个固定的演示问题，没有调用大语言模型或执行 SQL。
+- [AnalyticsAgent](src/main/java/dev/bearmcp/tools/analytics/AnalyticsAgent.java) 是问数适配器接口。当前只支持一个固定的演示问题，没有调用大语言模型或执行 SQL。
 - [测试](src/test/java/dev/bearmcp/GatewayTest.java) 通过替换授权提供者模拟撤权、权限服务不可用及跨站请求。演示进程本身在启动时绑定固定身份，切换配置需重启。**能够启动进程的人可以任选演示身份，不能将此设计当作生产认证。**
 
 ### 后续接入顺序

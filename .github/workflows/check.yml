@@ -1,0 +1,36 @@
+name: Bear checks
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify module scope against base policy
+        env:
+          BRANCH: ${{ github.head_ref }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          case "$BRANCH" in
+            platform/*)
+              echo "::warning::Shared change: maintainer review required"
+              ;;
+            module/*/*)
+              scope=${BRANCH#module/}
+              git show "$BASE:scripts/check_scope.py" > "$RUNNER_TEMP/scope.py"
+              python3 "$RUNNER_TEMP/scope.py" "${scope%%/*}" --base "$BASE" --head "$HEAD_SHA"
+              ;;
+            *) echo "Use module/<scope>/<task> or platform/<task>"; exit 1 ;;
+          esac
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: ./gradlew --no-daemon test installDist
+      - run: python3 scripts/smoke.py
