@@ -1,11 +1,16 @@
-package dev.bearmcp;
+package dev.bearmcp.tools.analytics;
 
+import dev.bearmcp.contract.ToolHandler;
 import java.util.List;
 import java.util.Map;
 
 /** Replace this port with an authorized analytics service, not a raw SQL endpoint. */
-interface AnalyticsAgent {
+public interface AnalyticsAgent extends ToolHandler {
     Map<String, Object> ask(String site, String question);
+
+    default Map<String, Object> execute(String site, String value) {
+        return ask(site, value);
+    }
 
     final class Fixture implements AnalyticsAgent {
         @Override

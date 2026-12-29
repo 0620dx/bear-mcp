@@ -23,8 +23,7 @@ public class BearMcp {
     @Bean
     Gateway gateway() {
         var profile = System.getenv().getOrDefault("BEAR_DEMO_PROFILE", "ops");
-        var grant = Grant.demo(profile);
-        return new Gateway(() -> grant, new AnalyticsAgent.Fixture());
+        return DemoAssembly.create(profile);
     }
 
     @Bean
