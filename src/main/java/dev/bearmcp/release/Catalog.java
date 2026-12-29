@@ -34,6 +34,7 @@ final class Catalog {
             if (b.has("source")) keys(b,"name","description","siteKey","skuKey","audience","fields","source");
             else keys(b,"name","description","siteKey","skuKey","audience","fields");
             String name = field(b,"name",KEY), description=field(b,"description","[^\\p{Cntrl}]{2,160}").trim();
+            require(!name.startsWith("flow_") || !Flows.enabled(),400,"RESERVED_FLOW");
             String site = field(b,"siteKey",KEY), sku=field(b,"skuKey",KEY);
             require(!site.equals(sku) && description.length() >= 2,400,"INVALID_MAPPING");
             require(b.path("fields").isObject(),400,"INVALID_MAPPING");

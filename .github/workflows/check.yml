@@ -38,3 +38,4 @@ jobs:
       - run: python3 scripts/test_team.py
       - run: python3 scripts/test_versions.py
       - run: python3 scripts/test_library.py
+      - run: python3 scripts/test_flows.py

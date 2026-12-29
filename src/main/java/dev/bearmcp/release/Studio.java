@@ -15,6 +15,7 @@ public final class Studio extends LocalApi {
     private static final Map<String,String> PINS = of("owner","7100","lin","7101","mei","7102");
     private final Source erp = new Source();
     private final Catalog catalog;
+    private final Flows flows;
     private final Path audit;
     private final Map<String,Session> sessions = new ConcurrentHashMap<>();
     private final CallBudget budget = new CallBudget(Integer.parseInt(System.getenv().getOrDefault("BEAR_CALLS_PER_MINUTE","30")));
@@ -26,16 +27,20 @@ public final class Studio extends LocalApi {
 
     private static final class Session {
         final String user;
-        final long expires = System.currentTimeMillis() + 3600_000;
+        final long expires;
         volatile String grant = "";
         volatile boolean active = true;
-        Session(String user) { this.user = user; }
+        Session(String user) {
+            this.user=user;
+            expires=System.currentTimeMillis()+(user.equals("watch")?7*86400_000L:3600_000L);
+        }
         boolean admin() { return user.equals("owner"); }
         boolean valid() { return active && System.currentTimeMillis() < expires; }
     }
 
     Studio(Path dir) throws IOException {
         catalog = new Catalog(dir);
+        flows=Flows.enabled()?new Flows(dir):null;
         audit = dir.resolve("calls.jsonl");
     }
 
@@ -54,6 +59,11 @@ public final class Studio extends LocalApi {
         s.grant = "";
         clients.values().removeIf(v -> v.session() == s);
         erp.unlink(ticket);
+    }
+
+    private boolean dependsOn(Client client,String tool) {
+        var plan=flows==null?null:flows.plan(client.only());
+        return plan!=null && plan.tool().equals(tool);
     }
 
     private boolean permits(Session s, Client client, Tool tool, String site) {
@@ -75,7 +85,9 @@ public final class Studio extends LocalApi {
                 else keys(b,"only");
                 only = field(b,"only","[a-z][a-z0-9_]{0,47}");
                 var state=catalog.snapshot();
-                var selected=state.tools().get(only);
+                var flow=flows!=null?flows.plan(only):null;
+                if(flow!=null)require(new Runner(s,null,site).allows(flow),403,"PLATFORM_DENIED");
+                var selected=state.tools().get(flow==null?only:flow.tool());
                 require(selected!=null && selected.live(),403,"PLATFORM_DENIED");
                 until=Math.min(until,state.policy().permittedUntil(selected,s.user,site,now));
                 require(until>now,403,"PLATFORM_DENIED");
@@ -265,9 +277,53 @@ public final class Studio extends LocalApi {
         return result;
     }
 
+    private final class Runner implements Flows.Actor {
+        private final Session session;
+        private final Client client;
+        private final String grant;
+        private final String boundSite;
+        Runner(Session s,Client c,String site) {
+            session=s;client=c;grant=s.grant;
+            boundSite=site==null?site():site;
+        }
+        public String user(){return session.user;}
+        public String site(){
+            require(session.valid() && session.grant.equals(grant),403,"BIND_REQUIRED");
+            return erp.scope(user(),grant);
+        }
+        public boolean allows(Flows.Plan p) {
+            var state=catalog.snapshot();
+            var t=state.tools().get(p.tool());
+            var track=state.tracks().get(p.tool());
+            if(t==null || !t.live() || track.history().size()!=p.version() || track.pilot().equals(user()))return false;
+            if(client!=null && (!client.valid() || !client.allows(p.name()) || !clients.containsValue(client)))return false;
+            return session.valid() && session.grant.equals(grant) && !grant.isEmpty() &&
+                    state.policy().permittedUntil(t,user(),boundSite,System.currentTimeMillis())>0;
+        }
+        public Reply read(Flows.Plan p,String sku) throws IOException {
+            String site=site();
+            require(allows(p),403,"PLATFORM_DENIED");
+            var t=catalog.snapshot().tools().get(p.tool());
+            var reply=execute(session,t.name(),JSON.createObjectNode().put(t.siteKey(),site).put(t.skuKey(),sku),false,null);
+            if(reply.status()!=200)return reply;
+            require(allows(p),403,"PLATFORM_DENIED");
+            var data=JSON.valueToTree(reply.value());
+            var result=data.path("data");
+            return new Reply(200,of("traceId",data.get("traceId"),"quantity",result.get(t.fields().get("sellable")),
+                    "asOf",result.get(t.fields().get("asOf"))));
+        }
+        public Flows.Actor service(){
+            require(session.admin() && site().equals("SA"),403,"ADMIN_REQUIRED");
+            var s=new Session("watch");
+            s.grant=erp.watch(grant);
+            return new Runner(s,null,null);
+        }
+        public void close(){session.active=false;unbind(session);}
+    }
+
     @Override Object route(String method,String path,ObjectNode b,String auth) throws Exception {
         String op = method + " " + path;
-        if (op.equals("GET /health")) return of("service","bear-studio","erp",erp.base);
+        if (op.equals("GET /health")) return of("service","bear-studio","erp",erp.base,"flows",flows!=null);
         if (op.equals("POST /api/login")) {
             keys(b,"user","pin");
             String user = b.path("user").asText();
@@ -293,15 +349,33 @@ public final class Studio extends LocalApi {
                         available.add(t.schema(site));
                     }
                 }
+                if(flows!=null) available.addAll(flows.schemas(new Runner(s,client,site)));
                 return of("tools",available,"site",site);
             } catch (Failure e) {
                 return of("tools",List.of(),"reason",e.code);
             }
         }
         if (method.equals("POST") && path.matches("/api/tools/[a-z][a-z0-9_]{0,47}")) {
-            return execute(s,path.substring("/api/tools/".length()),b,false,client);
+            String name=path.substring("/api/tools/".length());
+            if(flows!=null && name.startsWith("flow_")){
+                var runner=new Runner(s,client,null);
+                return flows.submit(runner,runner.boundSite,name,b);
+            }
+            return execute(s,name,b,false,client);
         }
         require(client == null,403,"TOOL_ONLY");
+        if(flows!=null && path.startsWith("/api/flows")){
+            var runner=new Runner(s,null,null);
+            String site=runner.boundSite;
+            return switch(op){
+                case "GET /api/flows" -> flows.view(runner,site);
+                case "POST /api/flows" -> flows.create(runner,b);
+                case "POST /api/flows/job" -> flows.command(runner,site,b);
+                case "POST /api/flows/send" -> flows.send(runner,site,b);
+                case "POST /api/flows/clock" -> flows.clock(runner,b);
+                default -> throw new Failure(404,"NOT_FOUND");
+            };
+        }
         switch (op) {
             case "GET /api/library":
             case "POST /api/library":
@@ -379,7 +453,7 @@ public final class Studio extends LocalApi {
                 catalog.update(p->p.decide(id,action,minutes,Access.text(b,"note"),System.currentTimeMillis()));
                 if(action.equals("REVOKED")) {
                     var granted=catalog.snapshot().policy().applications().stream().filter(a->a.id().equals(id)).findFirst().orElseThrow();
-                    clients.values().removeIf(v->v.session().user.equals(granted.user()) && v.allows(granted.tool()));
+                    clients.values().removeIf(v->v.session().user.equals(granted.user()) && (v.allows(granted.tool()) || dependsOn(v,granted.tool())));
                 }
                 return of("decision",action);
             }
@@ -387,9 +461,12 @@ public final class Studio extends LocalApi {
             case "GET /api/audit": return history("");
             case "GET /api/catalog": {
                 var snapshot=catalog.snapshot();
+                var materials=new ArrayList<Object>();
+                snapshot.book().latest().stream().filter(Library.Edition::enabled).forEach(e->
+                        materials.add(of("id",e.id(),"kind",e.kind(),"tool",e.tool(),"pin",e.pin())));
+                if(flows!=null) materials.addAll(flows.dependencies());
                 return of("connection",snapshot.connection(),"tools",snapshot.tools(),"tracks",snapshot.tracks(),
-                        "materials",snapshot.book().latest().stream().filter(Library.Edition::enabled)
-                                .map(e->of("id",e.id(),"kind",e.kind(),"tool",e.tool(),"pin",e.pin())).toList());
+                        "materials",materials);
             }
             case "POST /api/import":
                 return Workshop.ingest(catalog,b);
@@ -426,7 +503,7 @@ public final class Studio extends LocalApi {
                 }
                 require(current.live(),409,"NOT_PUBLISHED");
                 var disabled=catalog.change(current,current.with("OFF"));
-                clients.values().removeIf(v->v.only().equals(current.name()));
+                clients.values().removeIf(v->v.only().equals(current.name()) || dependsOn(v,current.name()));
                 return disabled;
             default: throw new Failure(404,"NOT_FOUND");
         }

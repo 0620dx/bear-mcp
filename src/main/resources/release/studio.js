@@ -45,6 +45,7 @@ function clearResult(){
  el('summary').textContent='—';el('outcome').textContent='等待调用';el('result').textContent='运行后显示实际返回的 JSON';
 }
 function screen(audit=false){
+ el('flowPanel').hidden=true;el('flowNav').classList.remove('active');
  el('library').hidden=true;el('shelf').classList.remove('active');
  el('team').hidden=el('healthPanel').hidden=el('factory').hidden=el('versions').hidden=true;
  for(const id of ['change','create'])el(id).classList.remove('active');
@@ -113,7 +114,7 @@ function select(keep=false){
 }
 let searchTimer,searchId=0;
 function readable(v){
- return v.tools.map(t=>({name:t.name,description:t.description,site:v.site,siteKey:t.inputSchema.required[0],skuKey:t.inputSchema.required[1],status:'LIVE'}));
+ return v.tools.filter(t=>!t.name.startsWith('flow_')||el('flowNav').hidden).map(t=>({name:t.name,description:t.description,site:v.site,siteKey:t.inputSchema.required[0],skuKey:t.inputSchema.required[1],status:'LIVE'}));
 }
 async function refresh(name=el('tools').value,keep=false){
  searchId++;
@@ -216,7 +217,8 @@ action('history',async()=>{screen(true);await audit()});
 action('search',audit);
 action('home',async()=>{screen();await refresh()});
 async function init(){
- erp=(await (await fetch('/health')).json()).erp;
+ const health=await (await fetch('/health')).json();erp=health.erp;
+ el('flowNav').hidden=!health.flows;
  el('erp').href=erp+'/';el('endpoint').textContent=erp+'/inventory';
  if(!session)return forget();
  const me=await api('me');el('user').value=me.user;bound=me.bound;admin=me.user==='owner';

@@ -36,7 +36,7 @@ public final class SimErp extends LocalApi {
                         b.get("slow").isBoolean() && b.get("revoked").isArray(),400,"INVALID_FIXTURE");
                 var next = new HashSet<String>();
                 for (var u : b.get("revoked")) {
-                    require(ERP_PIN.containsKey(u.asText()),400,"UNKNOWN_ACCOUNT");
+                    require(ERP_PIN.containsKey(u.asText()) || u.asText().equals("watch"),400,"UNKNOWN_ACCOUNT");
                     next.add(u.asText());
                 }
                 revoked = Set.copyOf(next);
@@ -60,6 +60,14 @@ public final class SimErp extends LocalApi {
                 grants.entrySet().removeIf(e -> e.getValue().until().isBefore(Instant.now()));
                 grants.put(ticket, new Identity(proof.user(), Instant.now().plusSeconds(3600)));
                 return of("user",proof.user(),"ticket",ticket);
+            case "POST /watch":
+                keys(b);
+                var admin=grants.get(auth);
+                require(admin!=null && admin.user.equals("owner") && admin.until.isAfter(Instant.now())
+                        && !revoked.contains("owner") && !revoked.contains("watch"),403,"ERP_REVOKED");
+                String service=token();
+                grants.put(service,new Identity("watch",Instant.now().plusSeconds(7*86400)));
+                return of("ticket",service);
             case "POST /unlink":
                 grants.remove(auth);
                 return of("removed",true);

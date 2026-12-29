@@ -2,7 +2,22 @@
 
 面向电商团队的 MCP 企业能力网关演示。把只读库存 API 发布为工具，按员工本人 ERP 权限调用，再把使用步骤、提示词与业务口径交给同事。HTTP、MCP stdio、版本管理和权限校验实际运行；账号、库存和销量均为合成示例。只监听本机，不用于生产。
 
-## 快速开始 · 2C 技能与资料
+## 快速开始 · 2D 工作流与通知
+
+JDK 17、Python 3.9+。在项目根目录运行：
+
+```powershell
+.\gradlew.bat -PuseHuaweiMirror test installDist
+python scripts/flow_demo.py
+```
+
+Linux / macOS 用 `./gradlew test installDist` 和 `python3 scripts/flow_demo.py`。打开 [工作台 18089](http://127.0.0.1:18089/)，用维护人 owner 登录并授权，在「工作流」提交一次巡检。B-200 为零库存，触发一条脱敏摘要。试试勾选“模拟机器人拒收”，再重新确认发送：**只重试通知，不重跑库存查询**。
+
+![库存工作流与本机机器人回执](docs/workflow.png)
+
+[操作、测试及边界](docs/phase-2d.md) · [模拟 ERP 18090](http://127.0.0.1:18090/)。工作台使用独立的本机收件箱，不需要真实群聊或模型。旧入口继续保留，运行目录互相独立。
+
+## 2C 技能与资料
 
 需要 JDK 17、Python 3.9+。Windows 在仓库根目录执行：
 

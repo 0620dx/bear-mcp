@@ -2,10 +2,10 @@
 <html lang="zh-CN">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bear MCP · 工具工作台</title>
-<link rel="stylesheet" href="/ui.css"><script defer src="/ui.js"></script><script defer src="/versions.js"></script><script defer src="/library.js"></script>
+<link rel="stylesheet" href="/ui.css"><script defer src="/ui.js"></script><script defer src="/versions.js"></script><script defer src="/library.js"></script><script defer src="/flows.js"></script>
 <header><div class="wrap row">
  <div class="brand"><span class="mark"></span>Bear MCP</div>
- <nav><button id="home" class="active">工具工作台</button><button id="shelf">技能与资料</button><button id="create" hidden>工具生产</button><button id="change" hidden>版本管理</button><button id="permissions">访问权限</button><button id="history" hidden>调用审计</button><button id="ops" hidden>运行监测</button></nav>
+ <nav><button id="home" class="active">工具工作台</button><button id="flowNav" hidden>工作流</button><button id="shelf">技能与资料</button><button id="create" hidden>工具生产</button><button id="change" hidden>版本管理</button><button id="permissions">访问权限</button><button id="history" hidden>调用审计</button><button id="ops" hidden>运行监测</button></nav>
  <a class="push" id="erp" target="_blank" rel="noopener">模拟 ERP ↗</a><span class="pill green">● 本机沙盒</span>
 </div></header>
 <main class="wrap">
@@ -234,6 +234,64 @@ UNKNOWN</textarea>
      <div id="entryCompare" hidden><p>以下是静态样例，不代表实时库存。</p><div class="pair"><div><strong>当前版本</strong><pre id="entryOld"></pre></div><div><strong>编辑预览</strong><pre id="entryNew"></pre></div></div></div>
      <div class="entry" id="entryHistory"><div class="row"><strong>历史版本</strong><select id="entryPast" aria-label="历史版本"></select><button id="restoreEntry">回退为新版本</button></div><p id="pastText"></p></div>
     </section>
+   </div>
+  </div>
+ </section>
+ <section id="flowPanel" hidden>
+  <div class="flow-grid">
+   <div>
+    <div class="card">
+     <div class="row"><h2>工作流工具</h2><span class="pill green push" id="flowSite"></span></div>
+     <label class="block">已发布流程<select id="flowSelect"></select></label>
+     <div id="flowSteps"></div>
+     <div class="row actions"><button class="primary" id="flowRun">提交任务</button><button id="flowTicket">复制 MCP 票据</button></div>
+     <details><summary>MCP 调用方法</summary><p id="flowExample"></p></details>
+    </div>
+    <div class="card" id="clockBox" hidden>
+     <div class="row"><h2>定时巡检</h2><span class="pill push">SA · 利雅得</span></div>
+     <p>仅为当前流程授权独立只读身份 watch，不代用个人会话。授权 7 天内有效，重启后需重新批准。通知仍须人工确认。</p>
+     <div class="row actions"><input aria-label="站点时间" type="time" id="flowTime" value="09:30"><button id="setDaily">批准每日执行</button></div>
+     <div class="row actions"><button id="setOnce">批准 5 秒后试跑</button><button id="clockOff" class="danger">关闭授权</button></div>
+     <p id="clockState"></p>
+    </div>
+    <div class="card" id="builder" hidden>
+     <details><summary>＋ 配置新工作流</summary>
+      <p>按顺序读取所选商品，判断告警条件，最后只生成汇总预览。发布为新工具，不覆盖同名流程。</p>
+      <div class="pair">
+       <label>工具标识<input id="flowName" value="flow_check"></label><label>流程名称<input id="flowTitle" value="海外仓库存复核"></label>
+       <label class="wide">① 读取工具<select id="flowSource"></select></label>
+       <label class="wide">商品 SKU（逗号分隔，最多 8 个）<input id="flowSkus" value="B-100,B-200,UNKNOWN"></label>
+       <label>② 低库存 ≤ 件<input type="number" min="0" max="100000" id="threshold" value="5"></label>
+       <label>查询异常<select id="onError"><option value="STOP">中止并等待重试</option><option value="REVIEW">标为待核实</option></select></label>
+       <label>③ 通知条件<select id="flowMode"><option value="LOW">低库存或待核实</option><option value="ALL">每次生成摘要</option><option value="REPORT">只留报告</option></select></label>
+       <label>接收渠道<select id="flowChannel"><option value="feishu">飞书 · 模拟</option><option value="wecom">企微 · 模拟</option></select></label>
+      </div>
+      <button id="flowCreate" class="primary actions">发布流程</button>
+     </details>
+    </div>
+   </div>
+   <div>
+    <div class="card">
+     <div class="row"><h2>任务记录</h2><span class="pill" id="flowTotal"></span><button class="quiet push" id="flowRefresh">↻ 刷新</button></div>
+     <p>仅显示本人仍有权查看的任务。维护人还可查看定时任务。</p>
+     <div id="flowRows"></div>
+    </div>
+    <div id="jobView" class="card" hidden>
+     <div class="row"><h2 id="jobTitle"></h2><span id="jobStatus" class="pill push"></span></div>
+     <p id="jobMeta"></p>
+     <progress id="jobProgress" value="0" max="1"></progress>
+     <div id="jobResults"></div>
+     <div class="row actions"><button id="jobCancel" class="danger">取消任务</button><button id="jobRetry">重新授权后重跑</button></div>
+     <div class="entry" id="jobSend" hidden>
+      <div class="row"><h2>脱敏消息预览</h2><span class="pill push" id="deliveryState"></span></div>
+      <p id="recipient"></p><div id="jobMessage"></div>
+      <div id="sendActions">
+       <label><input type="checkbox" id="simulateReject">模拟机器人拒收</label>
+       <div class="row actions"><label><input type="checkbox" id="confirmSend">已核对目标群和内容</label><button class="primary push" id="jobConfirm">确认发送到本机</button></div>
+      </div>
+      <p id="deliveryHint"></p>
+     </div>
+    </div>
    </div>
   </div>
  </section>

@@ -65,6 +65,10 @@ final class Source {
         return ticket;
     }
 
+    String watch(String owner) {
+        return field(request("/watch",owner,Map.of()),"ticket","[a-f0-9-]{36}");
+    }
+
     void unlink(String ticket) {
         if (!ticket.isEmpty()) {
             try { request("/unlink",ticket,Map.of()); }

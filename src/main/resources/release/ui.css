@@ -1,4 +1,19 @@
 *{box-sizing:border-box}
+.flow-grid{display:grid;grid-template-columns:minmax(345px,2fr) minmax(0,3fr);gap:18px}
+.flow-grid>div{min-width:0}
+.flow-grid p,.flow-grid strong,#jobMessage{overflow-wrap:anywhere}
+#flowSteps{display:grid;gap:9px;margin:16px 0}
+#flowSteps div{padding:10px 14px;background:#f5f6fc;border-radius:9px}
+#flowSteps b{color:#5145c7;margin-right:10px}
+#flowRows{max-height:210px;overflow:auto;margin-top:14px}
+#flowRows button{width:100%;text-align:left;margin:4px 0}
+#flowRows .selected{background:#f5f3ff;border-color:#7364e0}
+#jobMessage{padding:15px;margin:12px 0;background:#eff5ff;border-radius:10px}
+#jobProgress{accent-color:#5145c7;width:100%;height:10px;margin-top:12px}
+#jobView .scroll{margin-top:8px}
+#jobResults details{overflow-wrap:anywhere}
+#jobResults strong{color:#ba481e}
+@media(max-width:900px){.flow-grid{display:block}}
 .library-layout{display:grid;grid-template-columns:312px minmax(0,1fr);align-items:start;gap:18px}
 .library-layout h2{font-size:17px}
 #entries button,#shelfFilter{width:100%;margin-top:10px;text-align:left}
