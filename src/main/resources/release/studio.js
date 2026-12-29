@@ -2,6 +2,9 @@ const el=id=>document.getElementById(id);
 const roles=['owner','lin','mei'];
 const phases={DRAFT:'草稿',TESTED:'试调通过',LIVE:'已发布',OFF:'已停用'};
 const words={
+ DUPLICATE:'该工具正在审批或已有有效授权',INVALID_DURATION:'请使用正整数分钟数，审批不得延长申请时间',
+ NOT_ACTIONABLE:'状态已改变，请刷新',EMPTY_TEXT:'请填写用途或处理意见',RATE_LIMIT:'本分钟的调用已用完，请稍后重试',
+ BUSY:'该账号已有两个并行请求',CLIENT_DENIED:'客户端无权使用该工具',
  BIND_REQUIRED:'请重新绑定同名 ERP 账号',ERP_REVOKED:'ERP 已撤销库存权限',ERP_TIMEOUT:'库存接口超时，数量未知',
  SITE_DENIED:'没有该站点的访问权限',ERP_SITE_DENIED:'ERP 拒绝跨站点访问',SKU_NOT_FOUND:'商品不存在，并非零库存',
  LOGIN_REQUIRED:'请重新登录',ACCOUNT_MISMATCH:'绑定失败：ERP 与平台账号不同',INVALID_CODE:'绑定码无效或已过期',
@@ -16,11 +19,12 @@ function notice(msg='',ok=false){
  el('notice').textContent=msg;el('notice').hidden=!msg;el('notice').className=ok?'good':'warn';
 }
 function action(id,fn){
- el(id).onclick=async()=>{
+ const button=typeof id==='string'?el(id):id;
+ button.onclick=async()=>{
   if(working)return;
-  working=true;notice();el(id).disabled=true;el('user').disabled=true;
+  working=true;notice();button.disabled=true;el('user').disabled=true;
   try{await fn()}catch(e){notice(e.message)}
-  finally{working=false;el(id).disabled=false;el('user').disabled=false;buttons()}
+  finally{working=false;button.disabled=false;el('user').disabled=false;buttons()}
  };
 }
 async function api(path,data){
@@ -34,6 +38,8 @@ function clearResult(){
  el('summary').textContent='—';el('outcome').textContent='等待调用';el('result').textContent='运行后显示实际返回的 JSON';
 }
 function screen(audit=false){
+ el('team').hidden=el('healthPanel').hidden=true;
+ el('permissions').classList.remove('active');el('ops').classList.remove('active');
  el('workspace').hidden=audit;el('audit').hidden=!audit;
  el('home').classList.toggle('active',!audit);el('history').classList.toggle('active',audit);
  el('title').textContent=audit?'调用审计':admin?'库存工具工作台':'我的工具';
@@ -41,6 +47,8 @@ function screen(audit=false){
 }
 function current(){return items.find(x=>x.name===el('tools').value)}
 function buttons(){
+ el('ops').hidden=!admin||!session;
+ el('apply').disabled=!bound||!el('applyTool').value;
  const t=current(), live=t?.status==='LIVE';
  el('run').disabled=!bound||!t;
  el('run').textContent=live||!admin?'运行工具':'试调草稿';
@@ -56,7 +64,7 @@ function buttons(){
  el('s3').hidden=!admin;el('runTitle').textContent=admin?'试调与发布':'库存查询';
  document.querySelector('.columns').classList.toggle('reader',!admin);
  el('guide').textContent=!bound?'点击登录并授权，在弹出的模拟 ERP 中确认测试身份。':
- admin?'验证连接 → 保存草稿 → 试调 → 发布。切换运营账号后可验证实际访问范围。':'在模拟 ERP 改库存或撤权后，重新运行同一请求，或刷新目录。';
+ admin?'发布时可选「需申请」，切换到运营账号后在「访问权限」提交申请。':'需要临时使用其他工具？请到「访问权限」提交申请。审批通过后刷新目录。';
 }
 function defaults(){
  Object.entries({name:'stock_live',description:'按站点和商品 SKU 查询当前可售库存',siteKey:'site',skuKey:'sku',audience:'both',sellable:'available',asOf:'as_of'}).forEach(([k,v])=>el(k).value=v);
@@ -67,6 +75,8 @@ function forget(){
  el('records').replaceChildren();el('tools').replaceChildren(new Option('暂无工具',''));
  el('connected').textContent='未登记';el('state').textContent='请先授权';
  el('site').value='SA';el('sku').value='B-100';el('trace').value=el('code').value='';el('connection').value='海外仓 ERP';
+ for(const id of ['requests','applyTool','tickets','members','changes','counts','impact','checkStatus','limits'])el(id).replaceChildren();
+ el('purpose').value='';el('manual').open=false;
  defaults();clearResult();screen();buttons();
 }
 function select(keep=false){
@@ -120,12 +130,12 @@ window.addEventListener('message',async e=>{
 });
 action('redeem',()=>bind(el('code').value.trim()));
 action('client',async()=>{
- const {ticket}=await api('client',{only:current().name});
- try{await navigator.clipboard.writeText(ticket);notice('临时票据已复制，仅用于本机 BEAR_TOOL_TICKET。',true)}
- catch{notice('请允许浏览器写入剪贴板后重试')}
+ const {id,ticket,until}=await api('client',{only:current().name,minutes:Number(el('ttl').value)});
+ try{await navigator.clipboard.writeText(ticket);notice('临时票据已复制，最晚 '+date(until)+' 到期。仅用于本机 BEAR_TOOL_TICKET。',true)}
+ catch{await api('revoke-client',{id});notice('复制失败，本次票据已撤销。请允许浏览器写入剪贴板后重试')}
 });
 action('logout',async()=>{popup=null;await api('logout',{});forget()});
-action('unlink',async()=>{await api('unbind',{});bound=false;clearResult();await refresh();notice('已解除绑定，关联的 MCP 票据已失效。',true)});
+action('unlink',async()=>{await api('unbind',{});bound=false;clearResult();screen();await refresh();notice('已解除绑定，关联的 MCP 票据已失效。',true)});
 el('user').onchange=async()=>{
  popup=null;notice();const previous=session;
  if(previous)fetch('/api/logout',{method:'POST',headers:{Authorization:'Bearer '+previous,'Content-Type':'application/json'},body:'{}'}).catch(()=>{});
@@ -185,4 +195,104 @@ async function init(){
  const me=await api('me');el('user').value=me.user;bound=me.bound;admin=me.user==='owner';
  screen();buttons();await refresh();
 }
+const labels={APPROVED:'已批准',PENDING:'待审批',REJECTED:'已拒绝',REVOKED:'已撤销',EXPIRED:'已到期',RETIRED:'工具停用',
+ ROLE:'调整岗位',BIND:'绑定',LOGOUT:'退出',UNBIND:'解除绑定',CLIENT_CREATE:'签发票据',CLIENT_REVOKE:'撤销票据',
+ REQUEST:'申请权限',CONNECT:'登记连接',OFF:'停用',DRAFT:'保存草稿',LIVE:'发布',TESTED:'试调通过'};
+function node(tag,text='',cls=''){
+ const n=document.createElement(tag);n.className=cls;n.textContent=text;return n;
+}
+const date=n=>new Date(n).toLocaleString('zh-CN',{hour12:false});
+const person=u=>({owner:'维护人',lin:'沙特运营',mei:'卡塔尔运营'})[u]+' · '+u;
+function panel(id,nav,title,hint){
+ screen();
+ el('workspace').hidden=true;el('home').classList.remove('active');
+ el(id).hidden=false;el(nav).classList.add('active');
+ el('title').textContent=title;el('subtitle').textContent=hint;
+}
+function requestCard(a){
+ const entry=node('div','','entry'),header=node('div','','row');
+ const pending=a.state==='PENDING', approved=a.state==='APPROVED';
+ header.append(node('strong',a.tool),node('span',a.site,'tag'),
+   node('span',labels[a.state], 'push pill '+(approved?'green':pending?'warn':'')));
+ entry.append(header,node('p',person(a.user)+'　·　申请 '+a.minutes+' 分钟　·　'+date(a.created)),
+  node('p','用途：'+a.reason));
+ if(a.note)entry.append(node('p','处理意见：'+a.note));
+ if(a.until)entry.append(node('p','有效期至 '+date(a.until)));
+ if(!admin||(!pending&&!approved))return entry;
+ const row=node('div','','row actions'),minutes=node('input'),memo=node('input','','grow');
+ minutes.type='number';minutes.min='1';minutes.max=String(a.minutes);minutes.value=String(a.minutes);
+ minutes.setAttribute('aria-label','批准分钟数');
+ memo.placeholder=pending?'填写审批意见':'填写撤权原因';memo.maxLength=100;
+ if(pending)row.append(minutes,node('small','分钟'));
+ row.append(memo);
+ for(const [op,title] of pending?[['APPROVED','批准'],['REJECTED','拒绝']]:[['REVOKED','撤销授权']]){
+  const button=node('button',title,op==='APPROVED'?'primary':'danger');
+  action(button,async()=>{
+   if(!memo.value.trim())throw Error('请填写处理意见');
+   await api('decide',{id:a.id,action:op,minutes:pending?minutes.valueAsNumber:0,note:memo.value.trim()});
+   await access();notice(a.tool+' · '+labels[op],true);
+  });
+  row.append(button);
+ }
+ entry.append(row);return entry;
+}
+async function access(){
+ if(!session)throw Error('请先登录并授权 ERP');
+ const v=await api('access');
+ panel('team','permissions',admin?'团队访问权限':'我的访问权限','平台授权只在本人 ERP 权限范围内生效。到期或被撤销后，旧请求也会重新判权。');
+ el('applyBox').hidden=admin;
+ el('changePanel').hidden=!admin;
+ el('applyTool').replaceChildren(...v.requestable.map(t=>new Option(t,t)));
+ if(!v.requestable.length)el('applyTool').add(new Option('暂无可申请工具',''));
+ el('requestTitle').textContent=admin?'访问审批':'我的申请';
+ const sorted=v.applications.sort((a,b)=>Number(b.state==='PENDING')-Number(a.state==='PENDING'));
+ el('pending').textContent=sorted.filter(a=>a.state==='PENDING').length+' 待审批';
+ el('requests').replaceChildren(...sorted.map(requestCard));
+ if(!sorted.length)el('requests').append(node('p',admin?'暂无申请。运营人员可申请已发布的限时工具。':'暂无记录。申请通过后请刷新工具目录。','empty'));
+ el('members').replaceChildren();
+ for(const [user,role] of Object.entries(v.roles).sort()){
+  const row=node('div','','row entry'),change=node('button',role==='operator'?'转仓储岗':'转运营岗','push');
+  row.append(node('strong',person(user)),node('span',role==='operator'?'运营岗':'仓储岗','tag'));
+  if(admin){
+   action(change,async()=>{
+    await api('role',{user,role:role==='operator'?'warehouse':'operator'});
+    await access();notice('已调整岗位，该用户旧票据已注销。',true)
+   });
+   row.append(change);
+  }
+  el('members').append(row);
+ }
+ el('tickets').replaceChildren();
+ for(const c of v.clients){
+  const item=node('div','','entry'),row=node('div','','row'),button=node('button','撤销票据','danger push');
+  action(button,async()=>{await api('revoke-client',{id:c.id});await access();notice('票据已撤销',true)});
+  row.append(node('strong',c.only||'当前授权范围内全部工具'),button);
+  item.append(row,node('p',c.user+' · '+date(c.until)+' 到期'),node('small',c.id));el('tickets').append(item);
+ }
+ if(!v.clients.length)el('tickets').append(node('p','暂无有效票据','empty'));
+ el('changes').replaceChildren();
+ for(const e of v.changes){
+  const row=node('tr');
+  for(const col of [date(e.time),e.actor,labels[e.action]||e.action,e.target,e.detail])row.append(node('td',col));
+  el('changes').append(row);
+ }
+}
+action('permissions',access);action('refreshAccess',access);
+action('apply',async()=>{
+ const purpose=el('purpose').value.trim();if(!purpose)throw Error('请填写申请用途');
+ await api('request',{tool:el('applyTool').value,minutes:Number(el('duration').value),reason:purpose});
+ el('purpose').value='';await access();notice('已提交给维护人审批。',true);
+});
+async function monitor(){
+ const v=await api('monitor');
+ panel('healthPanel','ops','运行监测','手动检查模拟连接、受影响的工具和近期请求分类。');
+ el('checkStatus').textContent=v.network!=='OK'?reason(v.network):v.binding==='OK'?'连接与本人授权正常':reason(v.binding);
+ el('impact').textContent='依赖此连接的已发布工具（'+v.tools.length+'）：'+(v.tools.join('、')||'无');
+ el('limits').textContent='最近 '+v.samples+' 次调用（最多 60 次），含试调。每个账号每分钟 '+v.perMinute+' 次，最多 '+v.parallel+' 个并行调用。';
+ el('counts').replaceChildren();
+ for(const [k,label] of Object.entries({success:'成功',denied:'权限拒绝',limited:'限流',timeout:'超时',upstream:'上游故障',other:'其他错误'})){
+  const block=node('div',label);block.append(node('strong',v.counts[k]||0));el('counts').append(block)
+ }
+}
+action('ops',monitor);action('checkNow',monitor);
 init().catch(e=>notice(e.message));

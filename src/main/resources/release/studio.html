@@ -5,7 +5,7 @@
 <link rel="stylesheet" href="/ui.css"><script defer src="/ui.js"></script>
 <header><div class="wrap row">
  <div class="brand"><span class="mark"></span>Bear MCP</div>
- <nav><button id="home" class="active">工具工作台</button><button id="history">调用审计</button></nav>
+ <nav><button id="home" class="active">工具工作台</button><button id="permissions">访问权限</button><button id="history" hidden>调用审计</button><button id="ops" hidden>运行监测</button></nav>
  <a class="push" id="erp" target="_blank" rel="noopener">模拟 ERP ↗</a><span class="pill green">● 本机沙盒</span>
 </div></header>
 <main class="wrap">
@@ -20,7 +20,7 @@
   </div>
   <p id="guide">先用维护人身份授权，在弹出的模拟 ERP 窗口确认账号。可在此切换运营身份做复核。</p>
   <details id="manual"><summary>手动绑定或连接 MCP</summary>
-   <div class="row"><input id="code" autocomplete="off" aria-label="绑定码" placeholder="粘贴模拟 ERP 一次性绑定码"><button id="redeem">使用绑定码</button><button id="client">复制 MCP 临时票据</button></div>
+   <div class="row"><input id="code" autocomplete="off" aria-label="绑定码" placeholder="粘贴模拟 ERP 一次性绑定码"><button id="redeem">使用绑定码</button><label>有效期 <select id="ttl"><option value="15">15 分钟</option><option value="30">30 分钟</option><option value="60">60 分钟</option></select></label><button id="client">复制 MCP 临时票据</button></div>
    <p>先选择已发布工具。临时票据仅限本地 LiveStdio 访问选中工具，退出或解除绑定即失效。不要粘贴到聊天或提交到仓库。</p>
   </details>
  </section>
@@ -37,7 +37,7 @@
      <div class="row"><span class="step">2</span><h2>配置业务工具</h2><span class="pill push" id="phase">新工具</span></div>
      <div class="pair">
       <label>工具标识<input id="name" value="stock_live" maxlength="48"></label>
-      <label>开放范围<select id="audience"><option value="both">全部测试账号</option><option value="lin">维护人 + 沙特运营</option><option value="mei">维护人 + 卡塔尔运营</option></select></label>
+      <label>开放范围<select id="audience"><option value="both">全部测试账号</option><option value="approval">需申请 · 限时授权</option><option value="warehouse">仅仓储岗</option><option value="lin">维护人 + 沙特运营</option><option value="mei">维护人 + 卡塔尔运营</option></select></label>
       <label class="wide">工具说明<input id="description" value="按站点和商品 SKU 查询当前可售库存" maxlength="160"></label>
       <label>站点参数名<input id="siteKey" value="site"></label>
       <label>商品参数名<input id="skuKey" value="sku"></label>
@@ -72,6 +72,35 @@
  <section class="card" id="audit" hidden>
   <div class="row"><h2>最近 60 次调用</h2><input class="grow" id="trace" placeholder="输入完整 traceId 可查更早记录"><button id="search">查记录</button></div>
   <div class="scroll"><table><thead><tr><th>时间</th><th>用户</th><th>工具</th><th>入口</th><th>站点</th><th>结果</th><th>耗时</th><th>调用编号</th></tr></thead><tbody id="records"></tbody></table></div>
+ </section>
+ <section id="team" hidden>
+  <div class="card" id="applyBox">
+   <h2>申请临时使用</h2>
+   <p>只列出可申请的工具。站点来自本人 ERP 账号，审批不会扩大可查数据范围。</p>
+   <div class="row actions">
+    <select id="applyTool" aria-label="申请工具"></select>
+    <input id="purpose" class="grow" maxlength="100" placeholder="填写用途，如：核对促销备货">
+    <select id="duration" aria-label="申请时长"><option value="60">1 小时</option><option value="120">2 小时</option><option value="480">8 小时</option></select>
+    <button id="apply" class="primary">提交申请</button>
+   </div>
+  </div>
+  <div class="team-grid">
+   <div class="card">
+    <div class="row"><h2 id="requestTitle">申请记录</h2><span id="pending" class="pill"></span><button id="refreshAccess" class="quiet push">↻ 刷新</button></div>
+    <div id="requests"></div>
+   </div>
+   <div>
+    <div class="card"><h2>岗位权限</h2><p>仓储岗可使用按该岗位发布的工具。调整岗位会注销该用户的客户端票据。</p><div id="members"></div></div>
+    <div class="card"><h2>客户端票据</h2><p>只显示票据编号，不显示密钥。撤销后不可再用。</p><div id="tickets"></div></div>
+   </div>
+  </div>
+  <div class="card" id="changePanel"><h2>变更记录</h2><div class="scroll"><table><thead><tr><th>时间</th><th>操作人</th><th>动作</th><th>对象</th><th>详情</th></tr></thead><tbody id="changes"></tbody></table></div></div>
+ </section>
+ <section id="healthPanel" hidden>
+  <div class="card"><div class="row"><h2>海外仓 ERP</h2><span id="checkStatus" class="pill"></span><button class="quiet push" id="checkNow">↻ 重新检查</button></div>
+   <p id="impact"></p><p>重新授权只需解除绑定后再绑定，无需编辑工具。此处检查连接与本人授权，不替代实际库存查询。</p>
+  </div>
+  <div class="card"><h2>近期调用</h2><p id="limits"></p><div id="counts"></div></div>
  </section>
  <footer>Bear MCP · 本地演示　/　使用独立模拟 ERP，不接入生产数据</footer>
 </main></html>

@@ -35,3 +35,4 @@ jobs:
       - run: ./gradlew --no-daemon test installDist
       - run: python3 scripts/smoke.py
       - run: python3 scripts/test_release.py
+      - run: python3 scripts/test_team.py

@@ -35,18 +35,22 @@ final class Catalog {
                 outputs.put(e.getKey(),e.getValue().asText());
             });
             require(outputs.containsKey("sellable") && outputs.containsKey("asOf"),400,"INVALID_MAPPING");
-            return new Tool(name,description,site,sku,field(b,"audience","lin|mei|both"),
+            return new Tool(name,description,site,sku,field(b,"audience","lin|mei|both|warehouse|approval"),
                     Map.copyOf(outputs),"DRAFT");
         }
     }
 
-    record State(String connection, Map<String,Tool> tools) {}
+    record State(String connection, Map<String,Tool> tools, Access.Policy policy) {
+        State {
+            if (policy==null) policy=Access.Policy.initial();
+        }
+    }
     private volatile State state;
     private final Path path;
 
     Catalog(Path dir) throws IOException {
         path=dir.resolve("catalog.json");
-        state = Files.exists(path) ? JSON.readValue(path.toFile(),State.class) : new State("",Map.of());
+        state = Files.exists(path) ? JSON.readValue(path.toFile(),State.class) : new State("",Map.of(),null);
         for (var e : state.tools().entrySet()) {
             Tool t = e.getValue();
             var node = JSON.valueToTree(t);
@@ -60,7 +64,7 @@ final class Catalog {
 
     synchronized void connect(String name) throws IOException {
         require(name.matches("[\\p{L}0-9 _-]{2,40}"),400,"INVALID_CONNECTION");
-        write(new State(name, state.tools()));
+        write(new State(name, state.tools(), state.policy().event("owner","CONNECT",name,"inventory.read")));
     }
 
     synchronized Tool change(Tool expected, Tool next) throws IOException {
@@ -68,8 +72,14 @@ final class Catalog {
         var copy = new TreeMap<>(state.tools());
         require(copy.get(next.name()) == expected,409,"STALE_TOOL");
         copy.put(next.name(),next);
-        write(new State(state.connection(),Collections.unmodifiableMap(copy)));
+        var policy=state.policy();
+        if (next.status().equals("OFF")) policy=policy.retire(next.name());
+        write(new State(state.connection(),Collections.unmodifiableMap(copy),
+                policy.event("owner",next.status(),next.name(),next.audience())));
         return next;
+    }
+    synchronized void update(java.util.function.UnaryOperator<Access.Policy> operation) throws IOException {
+        write(new State(state.connection(),state.tools(),operation.apply(state.policy())));
     }
     private void write(State next) throws IOException {
         Path tmp=path.resolveSibling("catalog.tmp");

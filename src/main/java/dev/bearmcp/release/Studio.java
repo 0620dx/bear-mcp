@@ -17,7 +17,9 @@ public final class Studio extends LocalApi {
     private final Catalog catalog;
     private final Path audit;
     private final Map<String,Session> sessions = new ConcurrentHashMap<>();
-    private record Client(Session session, String only) {
+    private final CallBudget budget = new CallBudget(Integer.parseInt(System.getenv().getOrDefault("BEAR_CALLS_PER_MINUTE","30")));
+    private record Client(Session session, String only, String id, long until) {
+        boolean valid() { return session.valid() && System.currentTimeMillis()<until; }
         boolean allows(String name) { return only.isEmpty() || only.equals(name); }
     }
     private final Map<String,Client> clients = new ConcurrentHashMap<>();
@@ -54,6 +56,85 @@ public final class Studio extends LocalApi {
         erp.unlink(ticket);
     }
 
+    private boolean permits(Session s, Client client, Tool tool, String site) {
+        return s.valid() && tool.live() && (client==null ||
+                (client.valid() && client.allows(tool.name()) && clients.containsValue(client)))
+                && catalog.snapshot().policy().permittedUntil(tool,s.user,site,System.currentTimeMillis())>0;
+    }
+
+    // Caller holds the session lock. Do not contact the ERP while holding the catalog lock.
+    private Object issue(Session s, String site, ObjectNode b) throws IOException {
+        synchronized (catalog) {
+            require(s.valid(),401,"LOGIN_REQUIRED");
+            int minutes=b.has("minutes")?Access.minutes(b):60;
+            long now=System.currentTimeMillis();
+            long until=Math.min(s.expires,now+minutes*60_000L);
+            String only = "";
+            if (!b.isEmpty()) {
+                if(b.has("minutes")) keys(b,"only","minutes");
+                else keys(b,"only");
+                only = field(b,"only","[a-z][a-z0-9_]{0,47}");
+                var state=catalog.snapshot();
+                var selected=state.tools().get(only);
+                require(selected!=null && selected.live(),403,"PLATFORM_DENIED");
+                until=Math.min(until,state.policy().permittedUntil(selected,s.user,site,now));
+                require(until>now,403,"PLATFORM_DENIED");
+            }
+            String clientToken = token();
+            var next=new Client(s,only,token(),until);
+            catalog.update(p->p.event(s.user,"CLIENT_CREATE",next.only().isEmpty()?"*":next.only(),next.id()));
+            clients.put(clientToken,next);
+            return of("ticket",clientToken,"id",next.id(),"until",next.until());
+        }
+    }
+
+    private Object access(Session s) {
+        var snapshot=catalog.snapshot();
+        var policy=snapshot.policy();
+        var requests=policy.applications().stream().filter(a->s.admin() || a.user().equals(s.user))
+                .map(a->a.next(a.effective(System.currentTimeMillis()),a.until(),a.note())).toList();
+        var issued=clients.values().stream().filter(c->c.valid() && (s.admin() || c.session().user.equals(s.user)))
+                .map(c->of("user",c.session().user,"only",c.only(),"id",c.id(),"until",c.until())).toList();
+        List<String> tools=List.of();
+        if (!s.admin()) {
+            try {
+                var site=erp.scope(s.user,s.grant);
+                tools=snapshot.tools().values().stream().filter(t->t.live() && t.audience().equals("approval"))
+                        .map(Tool::name).filter(name->requests.stream().noneMatch(a->a.site().equals(site)
+                                && a.tool().equals(name) && Set.of("PENDING","APPROVED").contains(a.state()))).toList();
+            } catch (Failure ignored) { /* Keep history visible, but offer no new requests. */ }
+        }
+        return of("applications",requests,"requestable",tools,"clients",issued,
+                "roles",s.admin()?policy.roles():of(s.user,policy.roles().get(s.user)),
+                "changes",s.admin()?policy.events():List.of());
+    }
+
+    private Object monitor(Session s) throws IOException {
+        String network="OK", binding="OK";
+        try { erp.check(); } catch(Failure e) { network=e.code; }
+        if (network.equals("OK")) {
+            try { erp.scope(s.user,s.grant); } catch(Failure e) { binding=e.code; }
+        } else binding="UNKNOWN";
+        var counts=new TreeMap<String,Integer>();
+        var recent=JSON.valueToTree(history("")).path("entries");
+        for(var entry:recent) {
+            String code=entry.path("status").asText();
+            String category=switch(code) {
+                case "OK" -> "success";
+                case "BUSY","RATE_LIMIT" -> "limited";
+                case "ERP_TIMEOUT" -> "timeout";
+                case "ERP_ERROR","ERP_UNAVAILABLE","ERP_SCHEMA" -> "upstream";
+                case "PLATFORM_DENIED","CLIENT_DENIED","ERP_DENIED","ERP_REVOKED","BIND_REQUIRED",
+                        "SITE_DENIED","ERP_SITE_DENIED","NOT_PUBLISHED" -> "denied";
+                default -> "other";
+            };
+            counts.merge(category,1,Integer::sum);
+        }
+        var affected=catalog.snapshot().tools().values().stream().filter(Tool::live).map(Tool::name).toList();
+        return of("network",network,"binding",binding,"tools",affected,"counts",counts,
+                "samples",recent.size(),"perMinute",budget.limit,"parallel",2);
+    }
+
     private synchronized void record(Object event) throws IOException {
         Files.writeString(audit,JSON.writeValueAsString(event) + "\n",StandardOpenOption.CREATE, StandardOpenOption.APPEND);
     }
@@ -77,7 +158,10 @@ public final class Studio extends LocalApi {
     private Reply execute(Session session, String name, ObjectNode args, boolean preview, Client client) throws IOException {
         String trace = token(), site = "-", outcome = "INTERNAL";
         long start = System.nanoTime();
+        boolean entered=false;
         try {
+            budget.enter(session.user,System.currentTimeMillis());
+            entered=true;
             Tool t = catalog.snapshot().tools().get(name);
             require(t != null,404,"NOT_FOUND");
             if (preview) {
@@ -85,7 +169,6 @@ public final class Studio extends LocalApi {
                 require(!t.live(),409,"ALREADY_LIVE");
             } else {
                 require(t.live(),403,"NOT_PUBLISHED");
-                require(t.allows(session.user),403,"PLATFORM_DENIED");
                 require(client == null || client.allows(name),403,"CLIENT_DENIED");
             }
             keys(args,t.siteKey(),t.skuKey());
@@ -93,9 +176,11 @@ public final class Studio extends LocalApi {
             String sku = field(args,t.skuKey(),"[A-Z0-9-]{1,32}");
             String ticket = session.grant;
             require(site.equals(erp.scope(session.user, ticket)),403,"SITE_DENIED");
+            if (!preview) require(permits(session,client,t,site),403,"PLATFORM_DENIED");
             var raw = erp.inventory(ticket,site,sku);
             require(session.valid() && session.grant.equals(ticket),403,"BIND_REQUIRED");
             require(catalog.snapshot().tools().get(name) == t,409,"STALE_TOOL");
+            if (!preview) require(permits(session,client,t,site),403,"PLATFORM_DENIED");
             var data = JSON.createObjectNode();
             t.fields().forEach((key,alias) -> data.set(alias,raw.get(key)));
             if (preview && !t.status().equals("TESTED")) catalog.change(t,t.with("TESTED"));
@@ -105,6 +190,7 @@ public final class Studio extends LocalApi {
             outcome = e.code;
             return new Reply(e.status,of("error",outcome,"traceId",trace));
         } finally {
+            if(entered) budget.leave(session.user);
             record(of("traceId",trace,"at",Instant.now().toString(),"user",session.user,"site",site,
                     "tool",name,"status",outcome,"elapsedMs",(System.nanoTime()-start)/1_000_000,
                     "channel",preview ? "PREVIEW" : client != null ? "MCP" : "HTTP"));
@@ -119,7 +205,7 @@ public final class Studio extends LocalApi {
             String user = b.path("user").asText();
             require(PINS.containsKey(user) && PINS.get(user).equals(b.path("pin").textValue()),401,"LOGIN_FAILED");
             sessions.values().removeIf(v -> !v.valid());
-            clients.values().removeIf(v -> !v.session().valid());
+            clients.values().removeIf(v -> !v.valid());
             String sessionId = token();
             sessions.put(sessionId,new Session(user));
             return of("session",sessionId,"user",user);
@@ -127,13 +213,13 @@ public final class Studio extends LocalApi {
 
         Client client = clients.get(auth);
         Session s = client != null ? client.session() : sessions.get(auth);
-        require(s != null && s.valid(),401,"LOGIN_REQUIRED");
+        require(s != null && s.valid() && (client==null || client.valid()),401,"LOGIN_REQUIRED");
         if (op.equals("GET /api/tools")) {
             List<Object> available = new ArrayList<>();
             try {
                 String site = erp.scope(s.user,s.grant);
                 for (Tool t : catalog.snapshot().tools().values()) {
-                    if (t.live() && t.allows(s.user) && (client == null || client.allows(t.name()))) {
+                    if (permits(s,client,t,site)) {
                         available.add(t.schema(site));
                     }
                 }
@@ -147,6 +233,28 @@ public final class Studio extends LocalApi {
         }
         require(client == null,403,"TOOL_ONLY");
         switch (op) {
+            case "GET /api/access": return access(s);
+            case "POST /api/request": {
+                keys(b,"tool","minutes","reason");
+                String name=field(b,"tool","[a-z][a-z0-9_]{0,47}");
+                String site=erp.scope(s.user,s.grant);
+                catalog.update(policy->{
+                    Tool t=catalog.snapshot().tools().get(name);
+                    require(t!=null && t.live() && t.audience().equals("approval"),403,"NOT_REQUESTABLE");
+                    return policy.apply(s.user,site,name,Access.text(b,"reason"),Access.minutes(b),System.currentTimeMillis());
+                });
+                return of("submitted",true);
+            }
+            case "POST /api/revoke-client": {
+                keys(b,"id");
+                String id=field(b,"id","[a-f0-9-]{36}");
+                var target=clients.values().stream().filter(v->v.id().equals(id) &&
+                        (s.admin() || v.session().user.equals(s.user))).findFirst()
+                        .orElseThrow(()->new Failure(404,"CLIENT_NOT_FOUND"));
+                clients.values().remove(target);
+                catalog.update(p->p.event(s.user,"CLIENT_REVOKE",target.session().user,id));
+                return of("revoked",true);
+            }
             case "POST /api/bind":
                 keys(b,"code");
                 String grant = erp.exchange(s.user,field(b,"code","[a-f0-9-]{36}"));
@@ -154,6 +262,7 @@ public final class Studio extends LocalApi {
                     unbind(s);
                     s.grant = grant;
                 }
+                catalog.update(p->p.event(s.user,"BIND","ERP","本人测试账号"));
                 return of("bound",true);
             case "POST /api/unbind":
             case "POST /api/logout":
@@ -164,20 +273,12 @@ public final class Studio extends LocalApi {
                     }
                     unbind(s);
                 }
+                catalog.update(p->p.event(s.user,path.endsWith("logout")?"LOGOUT":"UNBIND","ERP","会话解除"));
                 return of("bound",false);
             case "POST /api/client":
                 synchronized(s) {
-                    erp.scope(s.user,s.grant);
-                    String only = "";
-                    if (!b.isEmpty()) {
-                        keys(b,"only");
-                        only = field(b,"only","[a-z][a-z0-9_]{0,47}");
-                        var selected = catalog.snapshot().tools().get(only);
-                        require(selected != null && selected.live() && selected.allows(s.user),403,"PLATFORM_DENIED");
-                    }
-                    String clientToken = token();
-                    clients.put(clientToken,new Client(s,only));
-                    return of("ticket",clientToken);
+                    String site=erp.scope(s.user,s.grant);
+                    return issue(s,site,b);
                 }
             case "GET /api/me":
                 return of("user",s.user,"bound",!s.grant.isEmpty(),"erp",erp.base);
@@ -187,8 +288,32 @@ public final class Studio extends LocalApi {
             return history(path.substring("/api/audit/".length()));
         }
         switch (op) {
+            case "POST /api/role": {
+                keys(b,"user","role");
+                String user=field(b,"user","lin|mei");
+                String role=field(b,"role","operator|warehouse");
+                catalog.update(p->p.assign(user,role));
+                clients.values().removeIf(v->v.session().user.equals(user));
+                return of("role",role);
+            }
+            case "POST /api/decide": {
+                keys(b,"id","action","minutes","note");
+                String id=field(b,"id","[a-f0-9-]{36}");
+                String action=field(b,"action","APPROVED|REJECTED|REVOKED");
+                int minutes=action.equals("APPROVED")?Access.minutes(b):0;
+                catalog.update(p->p.decide(id,action,minutes,Access.text(b,"note"),System.currentTimeMillis()));
+                if(action.equals("REVOKED")) {
+                    var granted=catalog.snapshot().policy().applications().stream().filter(a->a.id().equals(id)).findFirst().orElseThrow();
+                    clients.values().removeIf(v->v.session().user.equals(granted.user()) && v.allows(granted.tool()));
+                }
+                return of("decision",action);
+            }
+            case "GET /api/monitor": return monitor(s);
             case "GET /api/audit": return history("");
-            case "GET /api/catalog": return catalog.snapshot();
+            case "GET /api/catalog": {
+                var snapshot=catalog.snapshot();
+                return of("connection",snapshot.connection(),"tools",snapshot.tools());
+            }
             case "POST /api/connect":
                 keys(b,"name","endpoint");
                 require(b.path("endpoint").asText().equals(erp.base + "/inventory"),400,"SOURCE_NOT_ALLOWED");
@@ -216,7 +341,9 @@ public final class Studio extends LocalApi {
                     return catalog.change(current,current.with("LIVE"));
                 }
                 require(current.live(),409,"NOT_PUBLISHED");
-                return catalog.change(current,current.with("OFF"));
+                var disabled=catalog.change(current,current.with("OFF"));
+                clients.values().removeIf(v->v.only().equals(current.name()));
+                return disabled;
             default: throw new Failure(404,"NOT_FOUND");
         }
     }

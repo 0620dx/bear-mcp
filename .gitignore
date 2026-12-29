@@ -11,4 +11,5 @@ out/
 application-local.*
 __pycache__/
 .bear-local/
+.bear-team/
 .DS_Store
