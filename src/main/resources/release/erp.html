@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bear · 模拟 ERP</title>
+<link rel="stylesheet" href="/ui.css"><script defer src="/ui.js"></script>
+<header><div class="wrap row"><div class="brand"><span class="mark"></span>模拟 ERP</div><span class="push pill green">独立测试服务</span></div></header>
+<main class="small wrap">
+<section class="card">
+  <h2>本人账号授权</h2><p>允许 Bear MCP 读取该测试账号有权访问的站点库存。演示账号使用预填测试口令，不要输入真实凭据。</p>
+  <div class="pair">
+    <label>测试账号<select id="user"><option value="owner">维护人 · SA</option><option value="lin">沙特运营 · SA</option><option value="mei">卡塔尔运营 · QA</option></select></label>
+    <label>模拟 ERP 口令<input id="pin" type="password" autocomplete="off"></label>
+  </div>
+  <button class="primary actions" id="grant">确认授权</button>
+  <p id="msg" role="status"></p>
+  <input id="code" aria-label="一次性绑定码" readonly hidden>
+</section>
+<section class="card" id="fixture">
+  <h2>库存与权限模拟</h2>
+  <p>该控制台只修改本次模拟 ERP 进程的合成数据，网关没有写库存的工具。</p>
+  <label class="block">SA 站 · B-100 可售件数<input type="number" min="0" step="1" id="quantity"></label>
+  <p>QA 站 B-100 为 12 件，两个站点 B-200 均为 0 件。</p>
+  <h3>撤销下列账号的库存权限</h3>
+  <div class="row"><label><input type="checkbox" id="owner">维护人</label><label><input type="checkbox" id="lin">沙特运营</label><label><input type="checkbox" id="mei">卡塔尔运营</label></div>
+  <h3>模拟故障</h3><label><input type="checkbox" id="slow">库存接口延迟 2.2 秒，触发网关超时</label>
+  <div class="row actions"><button id="apply" class="primary">保存模拟条件</button><button id="reset">恢复默认值</button></div>
+  <p id="feedback" role="status"></p>
+</section>
+</main></html>

@@ -1,0 +1,88 @@
+package dev.bearmcp.release;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.*;
+import java.time.Duration;
+import java.util.Map;
+
+import static dev.bearmcp.release.LocalApi.*;
+
+/** A single approved connector for the local inventory release. */
+final class Source {
+    final String base = "http://127.0.0.1:" + port("BEAR_ERP_PORT", 18082);
+    private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofMillis(800))
+            .followRedirects(HttpClient.Redirect.NEVER).build();
+
+    private JsonNode request(String path, String ticket, Map<String, String> post) {
+        try {
+            var req = HttpRequest.newBuilder(URI.create(base + path)).timeout(Duration.ofMillis(1200));
+            if (!ticket.isBlank()) req.header("Authorization", "Bearer " + ticket);
+            if (post != null) req.header("Content-Type","application/json")
+                    .POST(HttpRequest.BodyPublishers.ofByteArray(JSON.writeValueAsBytes(post)));
+            var response = client.send(req.build(), HttpResponse.BodyHandlers.ofByteArray());
+            var data = JSON.readTree(response.body());
+            if (response.statusCode() != 200) {
+                throw switch (data.path("error").asText()) {
+                    case "BIND_REQUIRED" -> new Failure(403,"BIND_REQUIRED");
+                    case "INVALID_CODE" -> new Failure(400,"INVALID_CODE");
+                    case "ERP_REVOKED" -> new Failure(403,"ERP_REVOKED");
+                    case "ERP_SITE_DENIED" -> new Failure(403,"ERP_SITE_DENIED");
+                    case "SKU_NOT_FOUND" -> new Failure(404,"SKU_NOT_FOUND");
+                    default -> new Failure(502,"ERP_ERROR");
+                };
+            }
+            require(data.isObject(),502,"ERP_SCHEMA");
+            return data;
+        } catch (HttpTimeoutException e) {
+            throw new Failure(504,"ERP_TIMEOUT");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new Failure(503,"ERP_UNAVAILABLE");
+        } catch (IOException e) { throw new Failure(503,"ERP_UNAVAILABLE"); }
+    }
+
+    void check() {
+        var data = request("/status", "", null);
+        require("bear-erp".equals(data.path("service").asText()) &&
+                "GET /inventory".equals(data.path("endpoint").asText()) &&
+                "inventory.read".equals(data.path("action").asText()),502,"ERP_SCHEMA");
+    }
+
+    String exchange(String user, String code) {
+        var grant = request("/exchange","",Map.of("code",code));
+        String ticket = grant.path("ticket").asText();
+        require(ticket.matches("[a-f0-9-]{36}"),502,"ERP_SCHEMA");
+        if (!user.equals(grant.path("user").asText())) {
+            unlink(ticket);
+            throw new Failure(403,"ACCOUNT_MISMATCH");
+        }
+        return ticket;
+    }
+
+    void unlink(String ticket) {
+        if (!ticket.isEmpty()) {
+            try { request("/unlink",ticket,Map.of()); }
+            catch (Failure offline) { /* Local reference has already been dropped. */ }
+        }
+    }
+
+    String scope(String user, String ticket) {
+        require(!ticket.isBlank(),403,"BIND_REQUIRED");
+        var data = request("/permissions",ticket,null);
+        require(user.equals(data.path("user").asText()) &&
+                "inventory.read".equals(data.path("action").asText()),403,"ERP_DENIED");
+        String site = data.path("site").asText();
+        require(site.equals("SA") || site.equals("QA"),403,"ERP_DENIED");
+        return site;
+    }
+
+    JsonNode inventory(String ticket, String site, String sku) {
+        require(site.matches("SA|QA") && sku.matches("[A-Z0-9-]{1,32}"),400,"INVALID_INPUT");
+        var data = request("/inventory?site=" + site + "&sku=" + sku,ticket,null);
+        require(site.equals(data.path("region").asText()) && sku.equals(data.path("warehouseSku").asText())
+                && data.path("sellable").isInt() && data.path("asOf").isTextual(),502,"ERP_SCHEMA");
+        return data;
+    }
+}

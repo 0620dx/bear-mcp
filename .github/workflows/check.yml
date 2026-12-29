@@ -34,3 +34,4 @@ jobs:
           java-version: '17'
       - run: ./gradlew --no-daemon test installDist
       - run: python3 scripts/smoke.py
+      - run: python3 scripts/test_release.py

@@ -1,0 +1,84 @@
+package dev.bearmcp.release;
+
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import static java.util.Map.of;
+
+/** Independent test ERP. Console controls only modify this process's synthetic fixtures. */
+public final class SimErp extends LocalApi {
+    private static final Map<String, String> ERP_PIN = of("owner", "6100", "lin", "6101", "mei", "6102");
+    private record Identity(String user, Instant until) {}
+    private final Map<String, Identity> codes = new ConcurrentHashMap<>();
+    private final Map<String, Identity> grants = new ConcurrentHashMap<>();
+    private volatile Set<String> revoked = Set.of();
+    private volatile int quantity = 24;
+    private volatile boolean slow;
+
+    public static void main(String[] args) throws Exception {
+        new SimErp().listen(port("BEAR_ERP_PORT", 18082), "erp");
+    }
+
+    private String site(String user) { return user.equals("mei") ? "QA" : "SA"; }
+
+    @Override Object route(String method, String path, ObjectNode b, String auth) throws Exception {
+        switch (method + " " + path) {
+            case "GET /status":
+                return of("service","bear-erp","quantity",quantity,"slow",slow,"revoked",revoked,
+                        "endpoint","GET /inventory","action","inventory.read");
+            case "POST /fixture":
+                keys(b, "quantity", "slow", "revoked");
+                require(b.path("quantity").isInt() && b.get("quantity").intValue() >= 0 &&
+                        b.get("slow").isBoolean() && b.get("revoked").isArray(),400,"INVALID_FIXTURE");
+                var next = new HashSet<String>();
+                for (var u : b.get("revoked")) {
+                    require(ERP_PIN.containsKey(u.asText()),400,"UNKNOWN_ACCOUNT");
+                    next.add(u.asText());
+                }
+                revoked = Set.copyOf(next);
+                quantity = b.get("quantity").intValue();
+                slow = b.get("slow").booleanValue();
+                return of("saved",true);
+            case "POST /code":
+                keys(b, "user", "pin");
+                String user = b.path("user").asText();
+                require(ERP_PIN.containsKey(user) && ERP_PIN.get(user).equals(b.path("pin").textValue()),401,"ERP_LOGIN_FAILED");
+                String code = token();
+                codes.entrySet().removeIf(e -> e.getValue().until().isBefore(Instant.now()));
+                codes.put(code, new Identity(user, Instant.now().plusSeconds(120)));
+                return of("code",code,"expiresIn",120);
+            case "POST /exchange":
+                keys(b, "code");
+                var proof = codes.remove(b.path("code").asText());
+                require(proof != null && proof.until().isAfter(Instant.now()),400,"INVALID_CODE");
+                String ticket = token();
+                grants.entrySet().removeIf(e -> e.getValue().until().isBefore(Instant.now()));
+                grants.put(ticket, new Identity(proof.user(), Instant.now().plusSeconds(3600)));
+                return of("user",proof.user(),"ticket",ticket);
+            case "POST /unlink":
+                grants.remove(auth);
+                return of("removed",true);
+            case "GET /permissions":
+            case "GET /inventory":
+                var identity = grants.get(auth);
+                require(identity != null && identity.until().isAfter(Instant.now()),401,"BIND_REQUIRED");
+                String id = identity.user();
+                require(!revoked.contains(id),403,"ERP_REVOKED");
+                if (path.equals("/permissions")) return of("user",id,"site",site(id),"action","inventory.read");
+                keys(b,"site","sku");
+                require(site(id).equals(b.path("site").asText()),403,"ERP_SITE_DENIED");
+                if (slow) Thread.sleep(2200);
+                require(grants.containsKey(auth) && !revoked.contains(id),403,"ERP_REVOKED");
+                String sku = b.get("sku").asText();
+                int stock = switch (sku) {
+                    case "B-100" -> site(id).equals("SA") ? quantity : 12;
+                    case "B-200" -> 0;
+                    default -> throw new Failure(404,"SKU_NOT_FOUND");
+                };
+                return of("warehouseSku",sku,"region",site(id),"sellable",stock,
+                        "asOf",Instant.now().toString(),"internalCost",17,"supplier","fixture-private");
+            default: throw new Failure(404,"NOT_FOUND");
+        }
+    }
+}

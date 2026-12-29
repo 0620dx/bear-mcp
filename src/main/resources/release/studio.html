@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bear MCP · 工具工作台</title>
+<link rel="stylesheet" href="/ui.css"><script defer src="/ui.js"></script>
+<header><div class="wrap row">
+ <div class="brand"><span class="mark"></span>Bear MCP</div>
+ <nav><button id="home" class="active">工具工作台</button><button id="history">调用审计</button></nav>
+ <a class="push" id="erp" target="_blank" rel="noopener">模拟 ERP ↗</a><span class="pill green">● 本机沙盒</span>
+</div></header>
+<main class="wrap">
+ <div class="row heading"><div><h1 id="title">库存工具工作台</h1><p id="subtitle">将模拟 ERP 的只读接口发布为 MCP 工具，验证授权与实时数据。</p></div></div>
+ <section class="card identity">
+  <div class="row">
+   <strong>测试身份</strong>
+   <select id="user" aria-label="测试身份"><option value="owner">维护人 · owner</option><option value="lin">沙特运营 · lin</option><option value="mei">卡塔尔运营 · mei</option></select>
+   <button class="primary" id="link">登录并授权 ERP ↗</button>
+   <button id="unlink" hidden>解除绑定</button><button class="quiet" id="logout" hidden>退出</button>
+   <span class="push muted" id="status">尚未绑定 · 仅使用合成数据</span>
+  </div>
+  <p id="guide">先用维护人身份授权，在弹出的模拟 ERP 窗口确认账号。可在此切换运营身份做复核。</p>
+  <details id="manual"><summary>手动绑定或连接 MCP</summary>
+   <div class="row"><input id="code" autocomplete="off" aria-label="绑定码" placeholder="粘贴模拟 ERP 一次性绑定码"><button id="redeem">使用绑定码</button><button id="client">复制 MCP 临时票据</button></div>
+   <p>先选择已发布工具。临时票据仅限本地 LiveStdio 访问选中工具，退出或解除绑定即失效。不要粘贴到聊天或提交到仓库。</p>
+  </details>
+ </section>
+ <div id="notice" role="status" hidden></div>
+ <div id="workspace">
+  <div class="columns">
+   <div id="manage">
+    <section class="card">
+     <div class="row"><span class="step">1</span><h2>连接业务系统</h2><span class="pill push" id="connected">未登记</span></div>
+     <div class="row endpoint"><b>GET</b><code id="endpoint"></code></div>
+     <div class="row"><input class="grow" id="connection" value="海外仓 ERP" aria-label="连接名称"><button id="connect">验证并登记</button></div>
+    </section>
+    <section class="card">
+     <div class="row"><span class="step">2</span><h2>配置业务工具</h2><span class="pill push" id="phase">新工具</span></div>
+     <div class="pair">
+      <label>工具标识<input id="name" value="stock_live" maxlength="48"></label>
+      <label>开放范围<select id="audience"><option value="both">全部测试账号</option><option value="lin">维护人 + 沙特运营</option><option value="mei">维护人 + 卡塔尔运营</option></select></label>
+      <label class="wide">工具说明<input id="description" value="按站点和商品 SKU 查询当前可售库存" maxlength="160"></label>
+      <label>站点参数名<input id="siteKey" value="site"></label>
+      <label>商品参数名<input id="skuKey" value="sku"></label>
+      <label>可售数量 → 返回字段<input id="sellable" value="available"></label>
+      <label>数据时间 → 返回字段<input id="asOf" value="as_of"></label>
+     </div>
+     <p>授权动作 inventory.read　·　成本、供应商等额外字段不会返回。</p>
+     <div class="row actions"><button id="save" class="primary">保存草稿</button><button id="new">新建另一工具</button></div>
+    </section>
+   </div>
+   <div>
+    <section class="card">
+     <div class="row"><span class="step" id="s3">3</span><h2 id="runTitle">试调与发布</h2><button class="quiet push" id="refresh">↻ 刷新目录</button></div>
+     <label class="block">工具目录<select id="tools" aria-label="工具目录"><option>暂无工具</option></select></label>
+     <p id="state">保存草稿后可试调，试调成功才能发布。</p>
+     <div class="pair">
+       <label>站点<select id="site"><option>SA</option><option>QA</option></select></label>
+       <label>商品 SKU<input id="sku" list="skus" value="B-100" maxlength="32"></label>
+       <datalist id="skus"><option value="B-100"><option value="B-200"><option value="UNKNOWN"></datalist>
+     </div>
+     <div class="row actions"><button class="primary" id="run">试调草稿</button><button id="publish">发布工具</button><button id="disable" hidden>停用工具</button></div>
+    </section>
+    <section class="card output">
+     <div class="row"><h2>执行结果</h2><span class="pill push" id="outcome">等待调用</span></div>
+     <div id="summary">—</div>
+     <pre id="result">运行后显示实际返回的 JSON</pre>
+     <p>试试 B-200（零库存）和 UNKNOWN（商品不存在）。调整模拟 ERP 后重新运行，对比数据。</p>
+    </section>
+   </div>
+  </div>
+ </div>
+ <section class="card" id="audit" hidden>
+  <div class="row"><h2>最近 60 次调用</h2><input class="grow" id="trace" placeholder="输入完整 traceId 可查更早记录"><button id="search">查记录</button></div>
+  <div class="scroll"><table><thead><tr><th>时间</th><th>用户</th><th>工具</th><th>入口</th><th>站点</th><th>结果</th><th>耗时</th><th>调用编号</th></tr></thead><tbody id="records"></tbody></table></div>
+ </section>
+ <footer>Bear MCP · 本地演示　/　使用独立模拟 ERP，不接入生产数据</footer>
+</main></html>

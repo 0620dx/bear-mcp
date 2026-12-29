@@ -1,5 +1,24 @@
 # Bear MCP
 
+## 新入口：R1 库存工具工作台
+
+从独立模拟 ERP 接入库存查询 → 映射参数和返回字段 → 试调发布 → 切换运营账号 → 修改库存、撤销权限 → 按调用编号查审计。无需 Codex 或模型密钥。真实 HTTP 调用和 MCP stdio，**数据、账号和授权系统均为合成演示，不用于生产**。
+
+```powershell
+.\gradlew.bat -PuseHuaweiMirror test installDist
+python scripts/studio.py
+```
+
+Linux / macOS 可用 `./gradlew test installDist` 和 `python3 scripts/studio.py`。要求 JDK 17、Python 3.9+，两个服务只监听本机。
+
+- [工具工作台 18081](http://127.0.0.1:18081/) · [模拟 ERP 18082](http://127.0.0.1:18082/)
+- [首次运行、接口和故障演示](docs/release-guide.md) · [研发计划](docs/release-plan.md) · [评审结果](docs/feature-list.md)
+- 独立回归：`python scripts/test_release.py` 自动启动隔离环境，不会修改演示数据。
+
+下方是旧版静态示例。这两个入口相互隔离，旧版调试台不会显示 R1 发布的工具。
+
+## 原有固定样例
+
 **一个面向电商运营的 MCP 工具网关原型。** 在同一个 MCP Server 中接入库存查询、经营问数、COD 回款核对，并演示为什么“有订单权限”和“有财务权限”不一定等于“可以对账”。
 
 Java 17 · Spring Boot 3.5 · Spring AI 1.1 · MCP stdio · Gradle
