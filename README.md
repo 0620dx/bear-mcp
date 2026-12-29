@@ -1,0 +1,95 @@
+# Bear MCP
+
+**一个面向电商运营的 MCP 工具网关原型。** 在同一个 MCP Server 中接入库存查询、经营问数、COD 回款核对，并演示为什么“有订单权限”和“有财务权限”不一定等于“可以对账”。
+
+Java 17 · Spring Boot 3.5 · Spring AI 1.1 · MCP stdio · Gradle
+
+> **v0.1 本地演示。** MCP 握手、工具发现、调用、参数校验、权限计算和审计输出均实际执行。业务数据全部为合成样例，问数使用确定性适配器，无需模型密钥、数据库或企业账号。它不是可直接上线的多用户授权服务。
+
+## 先运行，再看差异
+
+准备 JDK 17。执行端到端测试还需要 Python 3.9+，无第三方包。首次构建会下载 Gradle 和依赖。
+
+**Windows PowerShell**
+
+```powershell
+.\gradlew.bat clean test installDist
+python scripts/smoke.py
+```
+
+**Linux / macOS**
+
+```sh
+./gradlew clean test installDist
+python3 scripts/smoke.py
+```
+
+默认使用 Maven Central。若本地网络无法连接，可在 Gradle 命令上追加 `-PuseHuaweiMirror` 选择镜像。测试脚本启动四个独立 Java 进程，逐一发送 MCP 的 `initialize`、`tools/list` 和 `tools/call` 请求。成功时最后一行为 `PASS: four independent MCP stdio sessions`。
+
+| BEAR_DEMO_PROFILE | 库存 | 经营问数 | COD 对账 | 原因 |
+|---|:---:|:---:|:---:|---|
+| ops（默认） | ✓ | — | — | 平台角色只允许库存 |
+| analyst | ✓ | ✓ | — | 模拟 Token 只选了两项工具 |
+| split | ✓ | ✓ | — | 订单仅 SA，财务仅 QA，缺少共同站点 |
+| finance | ✓ | ✓ | ✓ | 三个来源均授权 SA |
+
+## 接入本地 MCP 客户端
+
+先执行 `installDist`，然后在支持 stdio 的客户端配置下列服务器。将路径换成**项目所在绝对路径**，保留末尾的 `/*`；Windows 也可以使用正斜杠。客户端需能找到 JDK 17 的 java 命令。
+
+```json
+{
+  "mcpServers": {
+    "bear-mcp": {
+      "command": "java",
+      "args": [
+        "-Dfile.encoding=UTF-8",
+        "-cp",
+        "/absolute/path/bear-mcp/build/install/bear-mcp/lib/*",
+        "dev.bearmcp.BearMcp"
+      ],
+      "env": { "BEAR_DEMO_PROFILE": "analyst" }
+    }
+  }
+}
+```
+
+这是 stdio 服务，不监听 HTTP 端口。若手动启动后停在空白终端，是在等待客户端发送 JSON-RPC。标准输出只用于 MCP 协议；工具执行的 trace、状态和耗时写到 stderr。
+
+### 可试的三个请求
+
+| 工具 | 参数 | 预期结果 |
+|---|---|---|
+| `inventory_lookup` | `{"site":"SA","sku":"B-100"}` | 当前样例可售 24 件；B-200 为 0 件 |
+| `ask_business_data` | `{"site":"SA","question":"compare_weekly_gmv"}` | 固定样例两周对比：App 减少 20,000，Web 增加 5,000，合计下降 10% |
+| `cod_reconcile` | `{"site":"SA","batch":"C-001"}` | finance 可见；应结 1,000 SAR，已入账 700，差额 300 待核实 |
+
+配套 [经营巡检 Skill](skills/weekly-review/SKILL.md) 提供示例任务。**试问：沙特站样例周销售下滑，能否断定是缺货造成的？** 当前库存不能证明历史缺货；正确输出应把已知金额与待核实原因分开。
+
+## 核心机制
+
+```mermaid
+flowchart LR
+  A[客户端与 Skill] --> B[Spring AI MCP stdio]
+  B --> C{平台角色与 Token 都允许?}
+  C -->|是| D{各来源站点有交集?}
+  C -->|否| X[发现时隐藏 / 执行时拒绝]
+  D -->|否| X
+  D -->|是| E[校验具体站点与参数]
+  E --> F[库存样例]
+  E --> G[问数适配器]
+  E --> H[COD 复合查询样例]
+```
+
+- [Capability](src/main/java/dev/bearmcp/Capability.java) 定义工具契约和所需的业务动作。客户端只能传业务参数，不能传入身份或授权范围。
+- [Grant](src/main/java/dev/bearmcp/Grant.java) 要求同一工具的每项必需动作在同一站点有效。[Gateway](src/main/java/dev/bearmcp/Gateway.java) 调用时重新取授权快照，而非信任已返回的列表。
+- [AnalyticsAgent](src/main/java/dev/bearmcp/AnalyticsAgent.java) 是问数适配器接口。当前只支持一个固定的演示问题，没有调用大语言模型或执行 SQL。
+- [测试](src/test/java/dev/bearmcp/GatewayTest.java) 通过替换授权提供者模拟撤权、权限服务不可用及跨站请求。演示进程本身在启动时绑定固定身份，切换配置需重启。**能够启动进程的人可以任选演示身份，不能将此设计当作生产认证。**
+
+### 后续接入顺序
+
+1. 接入企业身份与逐用户的 ERP 委托凭据，按源系统实时判权，并在 ERP 内部复核真实记录、站点和字段。多租户范围应使用授权元组，不分别拼接公司和站点。
+2. 接入真实问数 Agent：独立的数据权限、只读分析库、澄清与异步结果、调用预算。不要授予子 Agent 调用自身的权限。
+3. 扩展工具版本、依赖回归、异步工作流和受控通知。接第三方系统前优先考虑正式 API 或授权导出。
+
+参考：[Spring AI MCP Server](https://docs.spring.io/spring-ai/reference/api/mcp/mcp-server-boot-starter-docs.html) · [MCP Tools](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)
