@@ -4,8 +4,27 @@ import os
 from pathlib import Path
 import subprocess
 from threading import Timer
+from urllib.request import Request, urlopen
+from urllib.error import HTTPError
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def lab(profile, name=None, args=None):
+    port = int(os.environ["BEAR_LAB_PORT"])
+    url = f"http://127.0.0.1:{port}/api/demo/{profile}/tools"
+    if name:
+        url += "/" + name
+    body = None if args is None else json.dumps(args).encode("utf-8")
+    req = Request(url, data=body, headers={"Content-Type": "application/json"})
+    try:
+        response = urlopen(req, timeout=5)
+    except HTTPError as error:
+        response = error
+    with response:
+        value = json.load(response)
+        print(req.get_method(), url, args, "->", response.status, value, flush=True)
+        return response.status, value
 
 
 def smoke(profile, expected):
@@ -35,7 +54,15 @@ def smoke(profile, expected):
                 return reply
 
     def call(i, name, **arguments):
-        return rpc(i, "tools/call", name=name, arguments=arguments)
+        response = rpc(i, "tools/call", name=name, arguments=arguments)
+        if os.getenv("BEAR_LAB_PORT"):
+            status, body = lab(profile, name, arguments)
+            if response.get("error") or response["result"].get("isError"):
+                assert status == 403 and body.get("error") == "FORBIDDEN", body
+            else:
+                actual = json.loads(response["result"]["content"][0]["text"])
+                assert status == 200 and body["data"] == actual["data"], body
+        return response
 
     try:
         init = rpc(1, "initialize", protocolVersion="2024-11-05", capabilities={},
@@ -44,6 +71,9 @@ def smoke(profile, expected):
         rpc(None, "notifications/initialized")
         tools = rpc(2, "tools/list")["result"]["tools"]
         assert {tool["name"] for tool in tools} == expected, tools
+        if os.getenv("BEAR_LAB_PORT"):
+            status, body = lab(profile)
+            assert status == 200 and {t["name"] for t in body["tools"]} == expected, body
         print(profile, sorted(expected), flush=True)
         ok = call(3, "inventory_lookup", site="SA", sku="B-100")["result"]
         inventory = json.loads(ok["content"][0]["text"])
