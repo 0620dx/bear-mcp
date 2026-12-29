@@ -235,6 +235,36 @@ public final class Studio extends LocalApi {
         }
     }
 
+    private Object library(Session s,String op,ObjectNode b) throws IOException {
+        String grant=s.grant;
+        String site=erp.scope(s.user,grant);
+        require(s.valid() && grant.equals(s.grant),403,"BIND_REQUIRED");
+        if(op.equals("POST /api/library")) {
+            require(s.admin(),403,"ADMIN_REQUIRED");
+            catalog.editLibrary(b);
+            return of("saved",true);
+        }
+        var state=catalog.snapshot();
+        java.util.function.Predicate<Tool> allowed=t->permits(s,null,t,site);
+        if(op.equals("GET /api/library")) return Library.list(state,s.user,site,allowed);
+        var item=Library.resolve(state,b,s.user,allowed);
+        var tool=state.resolve(item.tool(),s.user);
+        Object result;
+        if(op.equals("POST /api/download")) {
+            keys(b,"id","version");
+            result=Library.download(item,tool);
+        } else {
+            result=Library.run(item,tool,site,b,args->{
+                require(s.valid() && s.grant.equals(grant),403,"BIND_REQUIRED");
+                Library.resolve(catalog.snapshot(),b,s.user,allowed);
+                return execute(s,item.tool(),args,false,null);
+            });
+        }
+        require(s.valid() && grant.equals(s.grant),403,"BIND_REQUIRED");
+        Library.resolve(catalog.snapshot(),b,s.user,allowed);
+        return result;
+    }
+
     @Override Object route(String method,String path,ObjectNode b,String auth) throws Exception {
         String op = method + " " + path;
         if (op.equals("GET /health")) return of("service","bear-studio","erp",erp.base);
@@ -273,6 +303,11 @@ public final class Studio extends LocalApi {
         }
         require(client == null,403,"TOOL_ONLY");
         switch (op) {
+            case "GET /api/library":
+            case "POST /api/library":
+            case "POST /api/download":
+            case "POST /api/inspect":
+                return library(s,op,b);
             case "GET /api/access": return access(s);
             case "POST /api/request": {
                 keys(b,"tool","minutes","reason");
@@ -352,7 +387,9 @@ public final class Studio extends LocalApi {
             case "GET /api/audit": return history("");
             case "GET /api/catalog": {
                 var snapshot=catalog.snapshot();
-                return of("connection",snapshot.connection(),"tools",snapshot.tools(),"tracks",snapshot.tracks());
+                return of("connection",snapshot.connection(),"tools",snapshot.tools(),"tracks",snapshot.tracks(),
+                        "materials",snapshot.book().latest().stream().filter(Library.Edition::enabled)
+                                .map(e->of("id",e.id(),"kind",e.kind(),"tool",e.tool(),"pin",e.pin())).toList());
             }
             case "POST /api/import":
                 return Workshop.ingest(catalog,b);

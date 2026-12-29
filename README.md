@@ -1,5 +1,22 @@
 # Bear MCP
 
+面向电商团队的 MCP 企业能力网关演示。把只读库存 API 发布为工具，按员工本人 ERP 权限调用，再把使用步骤、提示词与业务口径交给同事。HTTP、MCP stdio、版本管理和权限校验实际运行；账号、库存和销量均为合成示例。只监听本机，不用于生产。
+
+## 快速开始 · 2C 技能与资料
+
+需要 JDK 17、Python 3.9+。Windows 在仓库根目录执行：
+
+```powershell
+.\gradlew.bat -PuseHuaweiMirror test installDist
+python scripts/library_demo.py
+```
+
+Linux / macOS 使用 `./gradlew test installDist` 和 `python3 scripts/library_demo.py`。打开 [工作台 18087](http://127.0.0.1:18087/)，选沙特运营 lin，点「登录并授权 ERP」并确认。进入「技能与资料 → 大促前库存巡检」，点击「开始巡检」。不需要模型密钥。
+
+![库存巡检页面：示例库存、零库存与无匹配 SKU](docs/inspection.png)
+
+修改 [模拟 ERP 18088](http://127.0.0.1:18088/) 的库存再查一次，观察已授权工具如何返回新的结果。七天销量由用户填写，不接销售系统。切换维护人 owner 可发布 Skill、编辑中英模板、管理 SOP 与口径。[查看操作、权限及限制](docs/phase-2c.md)。
+
 ## 2B · ERP 换字段，原来的 AI 工具还能用吗？
 
 执行 `.\gradlew.bat -PuseHuaweiMirror test installDist`，再运行 `python scripts/versions.py`。打开 [工作台 18085](http://127.0.0.1:18085/) 和 [模拟 ERP 18086](http://127.0.0.1:18086/)。维护人授权后，进「版本管理」对比「只换接口」和「同时改字段」，查看下游影响、按账号试用、发布或验证回退。「工具生产」提供可直接加载的 OpenAPI 演示文档。

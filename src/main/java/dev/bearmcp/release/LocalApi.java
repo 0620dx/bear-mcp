@@ -69,7 +69,7 @@ abstract class LocalApi {
                 require(host.equals(h.getFirst("Host")) && (origin == null || origin.equals("http://" + host)),
                         403, "LOCAL_ONLY");
                 String path = x.getRequestURI().getRawPath(), method = x.getRequestMethod();
-                if (method.equals("GET") && (Set.of("/", "/ui.js", "/ui.css").contains(path) || (page.equals("studio") && path.equals("/versions.js")))) {
+                if (method.equals("GET") && (Set.of("/", "/ui.js", "/ui.css").contains(path) || (page.equals("studio") && Set.of("/versions.js","/library.js").contains(path)))) {
                     String file = path.equals("/") ? page + ".html" : path.equals("/ui.js") ? page + ".js" : path.substring(1);
                     type = path.equals("/") ? "text/html" : path.endsWith(".js") ? "text/javascript" : "text/css";
                     try (var stream = LocalApi.class.getResourceAsStream("/release/" + file)) {

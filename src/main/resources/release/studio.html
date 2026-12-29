@@ -2,10 +2,10 @@
 <html lang="zh-CN">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bear MCP · 工具工作台</title>
-<link rel="stylesheet" href="/ui.css"><script defer src="/ui.js"></script><script defer src="/versions.js"></script>
+<link rel="stylesheet" href="/ui.css"><script defer src="/ui.js"></script><script defer src="/versions.js"></script><script defer src="/library.js"></script>
 <header><div class="wrap row">
  <div class="brand"><span class="mark"></span>Bear MCP</div>
- <nav><button id="home" class="active">工具工作台</button><button id="create" hidden>工具生产</button><button id="change" hidden>版本管理</button><button id="permissions">访问权限</button><button id="history" hidden>调用审计</button><button id="ops" hidden>运行监测</button></nav>
+ <nav><button id="home" class="active">工具工作台</button><button id="shelf">技能与资料</button><button id="create" hidden>工具生产</button><button id="change" hidden>版本管理</button><button id="permissions">访问权限</button><button id="history" hidden>调用审计</button><button id="ops" hidden>运行监测</button></nav>
  <a class="push" id="erp" target="_blank" rel="noopener">模拟 ERP ↗</a><span class="pill green">● 本机沙盒</span>
 </div></header>
 <main class="wrap">
@@ -177,6 +177,63 @@
      <div class="row"><h2>发布历史</h2><select id="past" aria-label="回退目标"></select><button id="rollback" class="push">验证并回退</button></div>
      <p id="rollbackHelp">回退保留当前权限并追加新版本，不恢复旧审批。请先处理候选版本。</p>
     </div>
+   </div>
+  </div>
+ </section>
+ <section id="library" hidden>
+  <div class="library-layout">
+   <div class="card">
+    <div class="row"><h2>资源目录</h2><button class="quiet push" id="shelfRefresh">刷新</button></div>
+    <input type="search" id="shelfFilter" aria-label="搜索资源" placeholder="查找 Skill、模板、资料">
+    <div id="entries"></div>
+    <button class="actions" id="addEntry" hidden>＋ 新建资源</button>
+   </div>
+   <div>
+    <section class="card" id="entryView" hidden>
+     <div class="row"><span class="pill" id="entryKind"></span><h2 id="entryTitle"></h2><span class="push pill" id="entryStatus"></span></div>
+     <p id="entryMeta"></p>
+     <div id="entryText"></div>
+     <div class="row actions">
+      <button id="downloadSkill" class="primary">下载 SKILL.md</button>
+      <button id="editEntry">编辑与版本</button>
+      <button id="withdraw" class="danger push">撤回发布</button>
+     </div>
+     <p id="installGuide"></p>
+    </section>
+    <section class="card" id="useEntry" hidden>
+     <div class="row"><h2 id="useTitle">库存巡检</h2><span class="pill green push" id="entrySite"></span></div>
+     <div id="skillInput">
+      <p>每行填写 SKU 和过去 7 天销量合计，用逗号分隔，最多 6 行。销量为手填示例，留空不推算。库存实时读取模拟 ERP。</p>
+      <textarea id="skuBatch" aria-label="巡检清单" rows="3" spellcheck="false">B-100,42
+B-200,7
+UNKNOWN</textarea>
+     </div>
+     <div id="promptInput" class="pair">
+      <label>商品 SKU<input id="promptSku" value="B-100"></label>
+      <label>模板语言<select id="lang"><option value="zh">中文</option><option value="en">English</option></select></label>
+     </div>
+     <div class="row actions"><button class="primary" id="inspectNow">开始巡检</button><span class="muted" id="inspectionNote"></span></div>
+     <div id="report" aria-live="polite"></div>
+    </section>
+    <section class="card" id="entryForm" hidden>
+     <div class="row"><h2>编辑与发布</h2><button class="quiet push" id="cancelEntry">取消</button></div>
+     <div class="pair">
+      <label>类型<select id="entryType"><option value="skill">Skill</option><option value="prompt">提示词模板</option><option value="metric">指标口径</option><option value="sop">操作流程</option><option value="dictionary">数据字典</option></select></label>
+      <label>标识（小写英文、数字、连字符）<input id="entryId" maxlength="48" placeholder="stock-check"></label>
+      <label>资源标题<input id="entryName" maxlength="100"></label>
+      <label>权限与依赖工具<select id="entryTool"></select></label>
+      <label>生效日期（UTC）<input type="date" id="entryFrom"></label><label>有效期至（含）<input type="date" id="entryTo"></label>
+     </div>
+     <p>仅向有工具权限的账号分发。发布即替代旧版，未到生效日期时暂不可见。工具升级后需复核并重新发布。</p>
+     <p id="skillHelp">本版 Skill 用于库存巡检。正文写入下载文件，页面巡检使用内置公式，不解析正文或执行脚本。</p>
+     <label class="block">正文<textarea id="entryBody" maxlength="1600" rows="4"></textarea></label>
+     <div id="bilingual"><label>英文模板<textarea id="entryEn" rows="3" maxlength="1600"></textarea></label>
+      <p>可用变量：{{site}}、{{sku}}、{{quantity}}、{{asOf}}。实时数据只在运行模板时查询。</p>
+     </div>
+     <div class="row actions"><button id="previewEntry">对比预览</button><button class="primary" id="publishEntry">发布新版本</button></div>
+     <div id="entryCompare" hidden><p>以下是静态样例，不代表实时库存。</p><div class="pair"><div><strong>当前版本</strong><pre id="entryOld"></pre></div><div><strong>编辑预览</strong><pre id="entryNew"></pre></div></div></div>
+     <div class="entry" id="entryHistory"><div class="row"><strong>历史版本</strong><select id="entryPast" aria-label="历史版本"></select><button id="restoreEntry">回退为新版本</button></div><p id="pastText"></p></div>
+    </section>
    </div>
   </div>
  </section>

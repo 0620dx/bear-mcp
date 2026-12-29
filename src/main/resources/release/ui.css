@@ -1,4 +1,19 @@
 *{box-sizing:border-box}
+.library-layout{display:grid;grid-template-columns:312px minmax(0,1fr);align-items:start;gap:18px}
+.library-layout h2{font-size:17px}
+#entries button,#shelfFilter{width:100%;margin-top:10px;text-align:left}
+#entries button{padding:11px 12px;overflow-wrap:anywhere}
+#entries small{display:block;color:#62728e;margin-top:3px}
+#entries .selected{border-color:#6c5fe5;color:#4235ad;background:#f5f3ff}
+#entryText,#pastText,#report p{white-space:pre-wrap;overflow-wrap:anywhere}
+#entryText{background:#f5f7fc;padding:14px 16px;margin-top:13px;border-radius:10px;line-height:1.9}
+#report h3{color:#4337b1}
+#report td{font-variant-numeric:tabular-nums}
+#report details{color:#54627e;overflow-wrap:anywhere}
+#entryCompare pre{margin-top:8px;min-height:90px}
+#entryCompare .pair{grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr))}
+#entryForm textarea{margin-top:6px}
+@media(max-width:900px){.library-layout{display:block}#entries{max-height:260px;overflow:auto}}
 textarea{width:100%;margin-top:14px;font:14px/1.6 Consolas,"Microsoft YaHei",monospace;color:#243354;border:1px solid #ccd4e3;border-radius:9px;padding:12px;resize:vertical}
 #versionBody{align-items:start}
 #versionBody td{white-space:normal;overflow-wrap:anywhere;max-width:185px}

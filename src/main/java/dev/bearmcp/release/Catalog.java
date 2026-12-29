@@ -65,8 +65,9 @@ final class Catalog {
             return new Track(history,next,user,sample,uses,token());
         }
     }
-    record State(String connection, Map<String,Tool> tools, Access.Policy policy,Map<String,Track> tracks) {
+    record State(String connection, Map<String,Tool> tools, Access.Policy policy,Map<String,Track> tracks, Library.Book book) {
         State {
+            if (book==null) book=new Library.Book(Map.of());
             if (policy==null) policy=Access.Policy.initial();
             if (tracks==null) {
                 var initial=new TreeMap<String,Track>();
@@ -84,7 +85,7 @@ final class Catalog {
 
     Catalog(Path dir) throws IOException {
         path=dir.resolve("catalog.json");
-        state = Files.exists(path) ? JSON.readValue(path.toFile(),State.class) : new State("",Map.of(),null,null);
+        state = Files.exists(path) ? JSON.readValue(path.toFile(),State.class) : new State("",Map.of(),null,null,null);
         for (var e : state.tools().entrySet()) {
             Tool t = e.getValue();
             var node = JSON.valueToTree(t);
@@ -110,7 +111,7 @@ final class Catalog {
 
     synchronized void connect(String name) throws IOException {
         require(name.matches("[\\p{L}0-9 _-]{2,40}"),400,"INVALID_CONNECTION");
-        write(new State(name, state.tools(), state.policy().event("owner","CONNECT",name,"inventory.read"),state.tracks()));
+        write(new State(name, state.tools(), state.policy().event("owner","CONNECT",name,"inventory.read"),state.tracks(),state.book()));
     }
 
     synchronized Tool change(Tool expected, Tool next) throws IOException {
@@ -124,11 +125,11 @@ final class Catalog {
         var line=tracks.get(next.name());
         tracks.put(next.name(),line==null?Track.initial(next):line.advance(next));
         write(new State(state.connection(),Collections.unmodifiableMap(copy),
-                policy.event("owner",next.status(),next.name(),next.audience()),Map.copyOf(tracks)));
+                policy.event("owner",next.status(),next.name(),next.audience()),Map.copyOf(tracks),state.book()));
         return next;
     }
     synchronized void update(java.util.function.UnaryOperator<Access.Policy> operation) throws IOException {
-        write(new State(state.connection(),state.tools(),operation.apply(state.policy()),state.tracks()));
+        write(new State(state.connection(),state.tools(),operation.apply(state.policy()),state.tracks(),state.book()));
     }
     synchronized void insert(List<Tool> drafts) throws IOException {
         require(!state.connection().isBlank(),409,"CONNECT_FIRST");
@@ -140,7 +141,7 @@ final class Catalog {
             tracks.put(t.name(),Track.initial(t));
             policy=policy.event("owner","DRAFT",t.name(),t.source());
         }
-        write(new State(state.connection(),Collections.unmodifiableMap(tools),policy,Map.copyOf(tracks)));
+        write(new State(state.connection(),Collections.unmodifiableMap(tools),policy,Map.copyOf(tracks),state.book()));
     }
 
     synchronized void transition(String name, Track expected, Track next, Tool live, String action) throws IOException {
@@ -150,7 +151,15 @@ final class Catalog {
         var tools=new TreeMap<>(state.tools());
         if(live!=null) tools.put(name,live);
         var policy=state.policy().event("owner",action,name,"v"+next.history().size()+" "+next.pilot());
-        write(new State(state.connection(),Collections.unmodifiableMap(tools),policy,Map.copyOf(tracks)));
+        write(new State(state.connection(),Collections.unmodifiableMap(tools),policy,Map.copyOf(tracks),state.book()));
+    }
+
+    synchronized void editLibrary(com.fasterxml.jackson.databind.node.ObjectNode request) throws IOException {
+        var book=Library.edit(state,request);
+        String id=request.path("id").asText();
+        var policy=state.policy().event("owner","LIBRARY",id,
+                request.path("action").asText()+" v"+book.entries().get(id).size());
+        write(new State(state.connection(),state.tools(),policy,state.tracks(),book));
     }
 
     private void write(State next) throws IOException {

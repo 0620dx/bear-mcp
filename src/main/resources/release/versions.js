@@ -92,6 +92,13 @@
    }
    list.append(r);
   }
+  for(const m of catalog.materials||[]){
+   if(m.tool!==live.name)continue;
+   const r=node('div','','row entry');
+   r.append(node('strong',m.id),node('span',m.kind+' · 绑定 v'+m.pin,'muted'),
+    node('span',m.pin===line.history.length?'升级后需重新发布':'版本已变化','pill warn'));
+   list.append(r);
+  }
   if(!list.childElementCount)list.append(node('p','暂无已登记依赖。'));
   el('testCandidate').disabled=dirty||!line.candidate||!!line.pilot;
   el('pilot').disabled=el('release').disabled=dirty||line.candidate?.status!=='TESTED';

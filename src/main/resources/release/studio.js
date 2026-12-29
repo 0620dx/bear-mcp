@@ -45,6 +45,7 @@ function clearResult(){
  el('summary').textContent='—';el('outcome').textContent='等待调用';el('result').textContent='运行后显示实际返回的 JSON';
 }
 function screen(audit=false){
+ el('library').hidden=true;el('shelf').classList.remove('active');
  el('team').hidden=el('healthPanel').hidden=el('factory').hidden=el('versions').hidden=true;
  for(const id of ['change','create'])el(id).classList.remove('active');
  el('permissions').classList.remove('active');el('ops').classList.remove('active');
@@ -81,6 +82,7 @@ function defaults(){
 }
 function forget(){
  searchId++;
+ document.dispatchEvent(new Event('library-clear'));
  sessionStorage.removeItem('bear.session');session='';bound=false;items=[];admin=el('user').value==='owner';
  el('findTool').value='';el('usage').hidden=true;
  el('purposeText').textContent=el('argsExample').textContent='';
@@ -160,7 +162,7 @@ action('client',async()=>{
  catch{await api('revoke-client',{id});notice('复制失败，本次票据已撤销。请允许浏览器写入剪贴板后重试')}
 });
 action('logout',async()=>{popup=null;await api('logout',{});forget()});
-action('unlink',async()=>{await api('unbind',{});bound=false;clearResult();screen();await refresh();notice('已解除绑定，关联的 MCP 票据已失效。',true)});
+action('unlink',async()=>{await api('unbind',{});document.dispatchEvent(new Event('library-clear'));bound=false;clearResult();screen();await refresh();notice('已解除绑定，关联的 MCP 票据已失效。',true)});
 el('user').onchange=async()=>{
  popup=null;notice();const previous=session;
  if(previous)fetch('/api/logout',{method:'POST',headers:{Authorization:'Bearer '+previous,'Content-Type':'application/json'},body:'{}'}).catch(()=>{});

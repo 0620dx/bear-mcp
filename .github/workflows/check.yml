@@ -37,3 +37,4 @@ jobs:
       - run: python3 scripts/test_release.py
       - run: python3 scripts/test_team.py
       - run: python3 scripts/test_versions.py
+      - run: python3 scripts/test_library.py
