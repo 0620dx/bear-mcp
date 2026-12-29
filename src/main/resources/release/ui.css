@@ -1,4 +1,17 @@
 *{box-sizing:border-box}
+textarea{width:100%;margin-top:14px;font:14px/1.6 Consolas,"Microsoft YaHei",monospace;color:#243354;border:1px solid #ccd4e3;border-radius:9px;padding:12px;resize:vertical}
+#versionBody{align-items:start}
+#versionBody td{white-space:normal;overflow-wrap:anywhere;max-width:185px}
+#versionBody td:first-child{white-space:nowrap}
+#versionBody .scroll{margin-top:12px}
+#versionBody .warn,#versionBody .good{padding:5px 9px;border-radius:6px}
+#probe{min-height:0;margin-top:12px}
+#usage{padding:6px 12px 12px;background:#f5f6fc;margin-top:10px;overflow-wrap:anywhere;border-radius:9px}
+#usage code{display:block;color:#4138ac;margin-top:6px}
+#options label{display:block;margin-top:12px;overflow-wrap:anywhere}
+#options label span{display:block;padding-left:23px;color:#63708a}
+#versionTool{max-width:100%}
+#consumers .row{gap:6px}
 :root{font:14px/1.6 "Segoe UI","Microsoft YaHei",sans-serif;--accent:#5145c7;--line:#e1e5ee;color:#1c2742;background:#f4f6fb}
 body,p,h1,h2,h3,pre{margin:0}
 [hidden]{display:none!important}

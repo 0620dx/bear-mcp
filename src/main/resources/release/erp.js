@@ -21,13 +21,13 @@ el('grant').onclick=async()=>{
  }catch(e){el('msg').textContent=e.message}
 };
 function display(v){
- el('quantity').value=v.quantity;el('slow').checked=v.slow;
+ el('quantity').value=v.quantity;el('slow').checked=v.slow;el('retired').checked=!!v.retired;
  people.forEach(p=>el(p).checked=v.revoked.includes(p));
 }
 async function save(v){
  try{await api('/fixture',v);display(v);el('feedback').textContent='已保存。返回工作台重新查询即可。'}
  catch(e){el('feedback').textContent=e.message}
 }
-el('apply').onclick=()=>save({quantity:el('quantity').valueAsNumber,slow:el('slow').checked,revoked:people.filter(p=>el(p).checked)});
-el('reset').onclick=()=>save({quantity:24,slow:false,revoked:[]});
+el('apply').onclick=()=>save({quantity:el('quantity').valueAsNumber,retired:el('retired').checked,slow:el('slow').checked,revoked:people.filter(p=>el(p).checked)});
+el('reset').onclick=()=>save({quantity:24,retired:false,slow:false,revoked:[]});
 if(!popup)api('/status').then(display).catch(e=>el('feedback').textContent=e.message);

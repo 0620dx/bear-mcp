@@ -14,7 +14,7 @@ public final class SimErp extends LocalApi {
     private final Map<String, Identity> grants = new ConcurrentHashMap<>();
     private volatile Set<String> revoked = Set.of();
     private volatile int quantity = 24;
-    private volatile boolean slow;
+    private volatile boolean slow, retired;
 
     public static void main(String[] args) throws Exception {
         new SimErp().listen(port("BEAR_ERP_PORT", 18082), "erp");
@@ -25,10 +25,13 @@ public final class SimErp extends LocalApi {
     @Override Object route(String method, String path, ObjectNode b, String auth) throws Exception {
         switch (method + " " + path) {
             case "GET /status":
-                return of("service","bear-erp","quantity",quantity,"slow",slow,"revoked",revoked,
+                return of("service","bear-erp","quantity",quantity,"slow",slow,"retired",retired,"revoked",revoked,
                         "endpoint","GET /inventory","action","inventory.read");
             case "POST /fixture":
-                keys(b, "quantity", "slow", "revoked");
+                if (b.has("retired")) {
+                    keys(b,"quantity","slow","revoked","retired");
+                    require(b.get("retired").isBoolean(),400,"INVALID_FIXTURE");
+                } else keys(b, "quantity", "slow", "revoked");
                 require(b.path("quantity").isInt() && b.get("quantity").intValue() >= 0 &&
                         b.get("slow").isBoolean() && b.get("revoked").isArray(),400,"INVALID_FIXTURE");
                 var next = new HashSet<String>();
@@ -39,6 +42,7 @@ public final class SimErp extends LocalApi {
                 revoked = Set.copyOf(next);
                 quantity = b.get("quantity").intValue();
                 slow = b.get("slow").booleanValue();
+                if (b.has("retired")) retired=b.get("retired").booleanValue();
                 return of("saved",true);
             case "POST /code":
                 keys(b, "user", "pin");
@@ -61,6 +65,7 @@ public final class SimErp extends LocalApi {
                 return of("removed",true);
             case "GET /permissions":
             case "GET /inventory":
+            case "GET /inventory/v2":
                 var identity = grants.get(auth);
                 require(identity != null && identity.until().isAfter(Instant.now()),401,"BIND_REQUIRED");
                 String id = identity.user();
@@ -70,13 +75,14 @@ public final class SimErp extends LocalApi {
                 require(site(id).equals(b.path("site").asText()),403,"ERP_SITE_DENIED");
                 if (slow) Thread.sleep(2200);
                 require(grants.containsKey(auth) && !revoked.contains(id),403,"ERP_REVOKED");
+                require(!retired || !path.equals("/inventory"),410,"SOURCE_RETIRED");
                 String sku = b.get("sku").asText();
                 int stock = switch (sku) {
                     case "B-100" -> site(id).equals("SA") ? quantity : 12;
                     case "B-200" -> 0;
                     default -> throw new Failure(404,"SKU_NOT_FOUND");
                 };
-                return of("warehouseSku",sku,"region",site(id),"sellable",stock,
+                return of("warehouseSku",sku,"region",site(id),path.endsWith("/v2")?"availableQty":"sellable",stock,
                         "asOf",Instant.now().toString(),"internalCost",17,"supplier","fixture-private");
             default: throw new Failure(404,"NOT_FOUND");
         }

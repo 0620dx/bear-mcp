@@ -12,4 +12,5 @@ application-local.*
 __pycache__/
 .bear-local/
 .bear-team/
+.bear-versions/
 .DS_Store

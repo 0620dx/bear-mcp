@@ -2,6 +2,13 @@ const el=id=>document.getElementById(id);
 const roles=['owner','lin','mei'];
 const phases={DRAFT:'草稿',TESTED:'试调通过',LIVE:'已发布',OFF:'已停用'};
 const words={
+ SOURCE_RETIRED:'旧版库存接口已停服，请迁移至 /inventory/v2，或停用该工具。',
+ INVALID_DOCUMENT:'需要 OpenAPI 3.0 / 3.1 JSON 文档（至多 200 条路径）',INVALID_SELECTION:'请选择文档中有效的库存 GET',
+ NAME_EXISTS:'标识已存在，请更换名称；本次没有写入任何草稿',INVALID_SAMPLE:'预期件数须为非负整数',
+ MODEL_NOT_CONFIGURED:'尚未配置本机模型，请设置 BEAR_LOCAL_MODEL 或明确选择本地规则',
+ INVALID_MODEL_RESPONSE:'模型服务未连接或建议不符合字段要求，未写入草稿',DUPLICATE_USE:'依赖重复或已达上限',
+ NO_CHANGE:'配置与线上相同，请先修改',SAMPLE_MISMATCH:'库存与样例不符，已阻止切换，请核对模拟 ERP 与样例',
+ STOP_PILOT:'请先停止试用',SCOPE_CHANGED:'升级不能修改标识或权限',INVALID_VERSION:'请先处理候选版本再回退',
  DUPLICATE:'该工具正在审批或已有有效授权',INVALID_DURATION:'请使用正整数分钟数，审批不得延长申请时间',
  NOT_ACTIONABLE:'状态已改变，请刷新',EMPTY_TEXT:'请填写用途或处理意见',RATE_LIMIT:'本分钟的调用已用完，请稍后重试',
  BUSY:'该账号已有两个并行请求',CLIENT_DENIED:'客户端无权使用该工具',
@@ -24,7 +31,7 @@ function action(id,fn){
   if(working)return;
   working=true;notice();button.disabled=true;el('user').disabled=true;
   try{await fn()}catch(e){notice(e.message)}
-  finally{working=false;button.disabled=false;el('user').disabled=false;buttons()}
+  finally{working=false;button.disabled=false;el('user').disabled=false;buttons();document.dispatchEvent(new Event('studio-idle'))}
  };
 }
 async function api(path,data){
@@ -38,7 +45,8 @@ function clearResult(){
  el('summary').textContent='—';el('outcome').textContent='等待调用';el('result').textContent='运行后显示实际返回的 JSON';
 }
 function screen(audit=false){
- el('team').hidden=el('healthPanel').hidden=true;
+ el('team').hidden=el('healthPanel').hidden=el('factory').hidden=el('versions').hidden=true;
+ for(const id of ['change','create'])el(id).classList.remove('active');
  el('permissions').classList.remove('active');el('ops').classList.remove('active');
  el('workspace').hidden=audit;el('audit').hidden=!audit;
  el('home').classList.toggle('active',!audit);el('history').classList.toggle('active',audit);
@@ -47,7 +55,8 @@ function screen(audit=false){
 }
 function current(){return items.find(x=>x.name===el('tools').value)}
 function buttons(){
- el('ops').hidden=!admin||!session;
+ el('create').hidden=el('change').hidden=el('ops').hidden=!admin||!session;
+ el('searchBox').hidden=admin||!bound;
  el('apply').disabled=!bound||!el('applyTool').value;
  const t=current(), live=t?.status==='LIVE';
  el('run').disabled=!bound||!t;
@@ -58,7 +67,7 @@ function buttons(){
  el('link').hidden=bound;el('unlink').hidden=!bound;el('logout').hidden=!session;
  el('client').disabled=!bound||!live;el('history').hidden=!admin||!session;
  el('save').disabled=!bound||!!live;
- for(const id of ['name','description','siteKey','skuKey','audience','sellable','asOf'])el(id).disabled=!!live;
+ for(const id of ['source','name','description','siteKey','skuKey','audience','sellable','asOf'])el(id).disabled=!!live;
  el('status').textContent=bound?'● 已绑定同名 ERP 账号':'尚未绑定 · 仅使用合成数据';
  el('manage').hidden=!admin;
  el('s3').hidden=!admin;el('runTitle').textContent=admin?'试调与发布':'库存查询';
@@ -67,11 +76,14 @@ function buttons(){
  admin?'发布时可选「需申请」，切换到运营账号后在「访问权限」提交申请。':'需要临时使用其他工具？请到「访问权限」提交申请。审批通过后刷新目录。';
 }
 function defaults(){
- Object.entries({name:'stock_live',description:'按站点和商品 SKU 查询当前可售库存',siteKey:'site',skuKey:'sku',audience:'both',sellable:'available',asOf:'as_of'}).forEach(([k,v])=>el(k).value=v);
+ Object.entries({source:'/inventory',name:'stock_live',description:'按站点和商品 SKU 查询当前可售库存',siteKey:'site',skuKey:'sku',audience:'both',sellable:'available',asOf:'as_of'}).forEach(([k,v])=>el(k).value=v);
  el('phase').textContent='新工具';
 }
 function forget(){
+ searchId++;
  sessionStorage.removeItem('bear.session');session='';bound=false;items=[];admin=el('user').value==='owner';
+ el('findTool').value='';el('usage').hidden=true;
+ el('purposeText').textContent=el('argsExample').textContent='';
  el('records').replaceChildren();el('tools').replaceChildren(new Option('暂无工具',''));
  el('connected').textContent='未登记';el('state').textContent='请先授权';
  el('site').value='SA';el('sku').value='B-100';el('trace').value=el('code').value='';el('connection').value='海外仓 ERP';
@@ -83,15 +95,28 @@ function select(keep=false){
  const t=current();
  if(!keep)clearResult();
  if(admin&&t){
-  for(const k of ['name','description','siteKey','skuKey','audience']) el(k).value=t[k];
+  for(const k of ['source','name','description','siteKey','skuKey','audience']) el(k).value=t[k];
   for(const k of ['sellable','asOf'])el(k).value=t.fields[k];
   el('phase').textContent=phases[t.status];
+ }
+ el('usage').hidden=admin||!t;
+ if(!t||admin)el('argsExample').textContent=el('purposeText').textContent='';
+ if(!admin&&t){
+  el('purposeText').textContent=t.description;
+  el('argsExample').textContent=JSON.stringify({[t.siteKey]:t.site,[t.skuKey]:'B-100'});
+  el('clientHelp').textContent='接入 MCP：在上方复制临时票据，传给 LiveStdio 的 BEAR_TOOL_TICKET，BEAR_STUDIO_PORT='+location.port+'。';
  }
  el('state').textContent=t?(t.status==='LIVE'?'已发布 · 使用本人权限实时查询':'试调的是已保存配置，修改后请重新保存。'):'目录为空，请先发布或检查授权。';
  buttons();
 }
+let searchTimer,searchId=0;
+function readable(v){
+ return v.tools.map(t=>({name:t.name,description:t.description,site:v.site,siteKey:t.inputSchema.required[0],skuKey:t.inputSchema.required[1],status:'LIVE'}));
+}
 async function refresh(name=el('tools').value,keep=false){
+ searchId++;
  if(!session)return;
+ el('findTool').value='';
  if(admin){
   const catalog=await api('catalog');
   items=Object.values(catalog.tools);
@@ -101,7 +126,7 @@ async function refresh(name=el('tools').value,keep=false){
   const v=await api('tools');
   if(v.reason)notice(reason(v.reason));
   if(v.site)el('site').value=v.site;
-  items=v.tools.map(t=>({name:t.name,siteKey:t.inputSchema.required[0],skuKey:t.inputSchema.required[1],status:'LIVE'}));
+  items=readable(v);
  }
  el('tools').replaceChildren(...items.map(t=>new Option(t.name+' · '+phases[t.status],t.name)));
  if(!items.length)el('tools').add(new Option('无可用工具',''));
@@ -147,7 +172,7 @@ action('connect',async()=>{
 });
 action('save',async()=>{
  const draft={fields:{sellable:el('sellable').value.trim(),asOf:el('asOf').value.trim()}};
- for(const k of ['name','description','siteKey','skuKey','audience'])draft[k]=el(k).value.trim();
+ for(const k of ['source','name','description','siteKey','skuKey','audience'])draft[k]=el(k).value.trim();
  const t=await api('drafts',draft);await refresh(t.name);notice('已保存草稿。运行成功后方可发布。',true)
 });
 action('new',async()=>{
@@ -179,7 +204,7 @@ async function audit(){
  const v=await api('audit'+(id?'/'+encodeURIComponent(id):''));
  for(const row of v.entries||[v]){
   const tr=document.createElement('tr');
-  for(const x of [new Date(row.at).toLocaleString(),row.user,row.tool,row.channel,row.site,row.status,row.elapsedMs+' ms',row.traceId]){
+  for(const x of [new Date(row.at).toLocaleString(),row.user,row.tool,row.version||"—",row.channel,row.site,row.status,row.elapsedMs+' ms',row.traceId]){
    const cell=document.createElement('td');cell.textContent=x;tr.append(cell);
   }
   el('records').append(tr);
@@ -288,6 +313,10 @@ async function monitor(){
  panel('healthPanel','ops','运行监测','手动检查模拟连接、受影响的工具和近期请求分类。');
  el('checkStatus').textContent=v.network!=='OK'?reason(v.network):v.binding==='OK'?'连接与本人授权正常':reason(v.binding);
  el('impact').textContent='依赖此连接的已发布工具（'+v.tools.length+'）：'+(v.tools.join('、')||'无');
+ if(v.retired){
+  el('checkStatus').textContent+=' · 旧接口已停服';
+  el('impact').textContent+='。仍在使用旧接口：'+(v.blocked.join('、')||'无')+'。请迁移或停用受影响的工具。';
+ }
  el('limits').textContent='最近 '+v.samples+' 次调用（最多 60 次），含试调。每个账号每分钟 '+v.perMinute+' 次，最多 '+v.parallel+' 个并行调用。';
  el('counts').replaceChildren();
  for(const [k,label] of Object.entries({success:'成功',denied:'权限拒绝',limited:'限流',timeout:'超时',upstream:'上游故障',other:'其他错误'})){
@@ -295,4 +324,21 @@ async function monitor(){
  }
 }
 action('ops',monitor);action('checkNow',monitor);
+el('findTool').oninput=()=>{
+ const q=el('findTool').value.trim().toLowerCase();
+ const id=++searchId, userSession=session;
+ clearTimeout(searchTimer);
+ items=[];el('tools').replaceChildren(new Option('正在检查权限…',''));select();
+ searchTimer=setTimeout(async()=>{
+  if(id!==searchId||session!==userSession||!bound||admin)return;
+  try{
+   const v=await api('tools');
+   if(id!==searchId||session!==userSession||!bound||admin)return;
+   items=readable(v).filter(t=>(t.name+' '+t.description).toLowerCase().includes(q));
+   el('tools').replaceChildren(...items.map(t=>new Option(t.name+' · 已发布',t.name)));
+   if(!items.length)el('tools').add(new Option('无匹配工具',''));
+   if(v.reason)notice(reason(v.reason));select();
+  }catch(e){notice(e.message)}
+ },180);
+};
 init().catch(e=>notice(e.message));

@@ -51,11 +51,11 @@ class Demo:
             self.api("logout", {}, admin)
 
 
-if __name__ == "__main__":
+def launch(seed, folder, studio_port, erp_port):
     env = os.environ.copy()
-    env.setdefault("BEAR_DATA", str(ROOT / ".bear-team"))
-    env.setdefault("BEAR_STUDIO_PORT", "18083")
-    env.setdefault("BEAR_ERP_PORT", "18084")
+    env.setdefault("BEAR_DATA", str(ROOT / folder))
+    env.setdefault("BEAR_STUDIO_PORT", studio_port)
+    env.setdefault("BEAR_ERP_PORT", erp_port)
     fresh = not (ROOT / Path(env["BEAR_DATA"]) / "catalog.json").exists()
     children = []
     try:
@@ -63,7 +63,7 @@ if __name__ == "__main__":
             children.append(start(app, env))
         demo = Demo(env)
         if fresh:
-            demo.seed()
+            seed(demo)
         print(f"Ready: {demo.studio}/   ERP: {demo.erp}/   Ctrl+C to stop", flush=True)
         while all(p.poll() is None for p in children):
             time.sleep(1)
@@ -73,3 +73,7 @@ if __name__ == "__main__":
     finally:
         for child in reversed(children):
             stop(child)
+
+
+if __name__ == "__main__":
+    launch(Demo.seed, ".bear-team", "18083", "18084")

@@ -22,7 +22,7 @@
   <p>QA 站 B-100 为 12 件，两个站点 B-200 均为 0 件。</p>
   <h3>撤销下列账号的库存权限</h3>
   <div class="row"><label><input type="checkbox" id="owner">维护人</label><label><input type="checkbox" id="lin">沙特运营</label><label><input type="checkbox" id="mei">卡塔尔运营</label></div>
-  <h3>模拟故障</h3><label><input type="checkbox" id="slow">库存接口延迟 2.2 秒，触发网关超时</label>
+  <h3>模拟故障</h3><label><input type="checkbox" id="retired">停用旧版 GET /inventory（新版 /inventory/v2 仍可用）</label><label><input type="checkbox" id="slow">库存接口延迟 2.2 秒，触发网关超时</label>
   <div class="row actions"><button id="apply" class="primary">保存模拟条件</button><button id="reset">恢复默认值</button></div>
   <p id="feedback" role="status"></p>
 </section>

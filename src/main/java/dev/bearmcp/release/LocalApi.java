@@ -69,9 +69,9 @@ abstract class LocalApi {
                 require(host.equals(h.getFirst("Host")) && (origin == null || origin.equals("http://" + host)),
                         403, "LOCAL_ONLY");
                 String path = x.getRequestURI().getRawPath(), method = x.getRequestMethod();
-                if (method.equals("GET") && Set.of("/", "/ui.js", "/ui.css").contains(path)) {
-                    String file = path.equals("/") ? page + ".html" : path.equals("/ui.js") ? page + ".js" : "ui.css";
-                    type = path.equals("/") ? "text/html" : path.equals("/ui.js") ? "text/javascript" : "text/css";
+                if (method.equals("GET") && (Set.of("/", "/ui.js", "/ui.css").contains(path) || (page.equals("studio") && path.equals("/versions.js")))) {
+                    String file = path.equals("/") ? page + ".html" : path.equals("/ui.js") ? page + ".js" : path.substring(1);
+                    type = path.equals("/") ? "text/html" : path.endsWith(".js") ? "text/javascript" : "text/css";
                     try (var stream = LocalApi.class.getResourceAsStream("/release/" + file)) {
                         bytes = Objects.requireNonNull(stream).readAllBytes();
                     }
@@ -80,8 +80,9 @@ abstract class LocalApi {
                     if (method.equals("POST")) {
                         var mime = h.getFirst("Content-Type");
                         require(mime != null && mime.split(";", 2)[0].trim().equalsIgnoreCase("application/json"), 415, "JSON_REQUIRED");
-                        byte[] data = x.getRequestBody().readNBytes(16385);
-                        require(data.length <= 16384, 413, "BODY_TOO_LARGE");
+                        int limit=path.equals("/api/import") ? 524288 : 16384;
+                        byte[] data = x.getRequestBody().readNBytes(limit+1);
+                        require(data.length <= limit, 413, "BODY_TOO_LARGE");
                         try {
                             var parsed = JSON.readTree(data);
                             require(parsed instanceof ObjectNode, 400, "INVALID_JSON");
@@ -91,7 +92,7 @@ abstract class LocalApi {
                         require(method.equals("GET"), 405, "METHOD");
                         String query = x.getRequestURI().getRawQuery();
                         if (query != null) {
-                            require(path.equals("/inventory") && query.matches("site=[A-Z]{2}&sku=[A-Z0-9-]{1,32}"),
+                            require(Set.of("/inventory","/inventory/v2").contains(path) && query.matches("site=[A-Z]{2}&sku=[A-Z0-9-]{1,32}"),
                                     400, "INVALID_QUERY");
                             body.put("site", query.substring(5,7)).put("sku", query.substring(12));
                         }

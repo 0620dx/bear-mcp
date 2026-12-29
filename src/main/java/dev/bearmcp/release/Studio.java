@@ -111,7 +111,8 @@ public final class Studio extends LocalApi {
 
     private Object monitor(Session s) throws IOException {
         String network="OK", binding="OK";
-        try { erp.check(); } catch(Failure e) { network=e.code; }
+        boolean retired=false;
+        try { retired=erp.check(); } catch(Failure e) { network=e.code; }
         if (network.equals("OK")) {
             try { erp.scope(s.user,s.grant); } catch(Failure e) { binding=e.code; }
         } else binding="UNKNOWN";
@@ -123,16 +124,19 @@ public final class Studio extends LocalApi {
                 case "OK" -> "success";
                 case "BUSY","RATE_LIMIT" -> "limited";
                 case "ERP_TIMEOUT" -> "timeout";
-                case "ERP_ERROR","ERP_UNAVAILABLE","ERP_SCHEMA" -> "upstream";
+                case "SOURCE_RETIRED","ERP_ERROR","ERP_UNAVAILABLE","ERP_SCHEMA" -> "upstream";
                 case "PLATFORM_DENIED","CLIENT_DENIED","ERP_DENIED","ERP_REVOKED","BIND_REQUIRED",
                         "SITE_DENIED","ERP_SITE_DENIED","NOT_PUBLISHED" -> "denied";
                 default -> "other";
             };
             counts.merge(category,1,Integer::sum);
         }
-        var affected=catalog.snapshot().tools().values().stream().filter(Tool::live).map(Tool::name).toList();
+        var state=catalog.snapshot();
+        var affected=state.tools().values().stream().filter(Tool::live).map(Tool::name).toList();
+        var legacy=affected.stream().filter(n->state.tools().get(n).source().equals("/inventory") ||
+                (!state.tracks().get(n).pilot().isBlank() && state.tracks().get(n).candidate().source().equals("/inventory"))).toList();
         return of("network",network,"binding",binding,"tools",affected,"counts",counts,
-                "samples",recent.size(),"perMinute",budget.limit,"parallel",2);
+                "samples",recent.size(),"perMinute",budget.limit,"parallel",2,"retired",retired,"blocked",retired?legacy:List.of());
     }
 
     private synchronized void record(Object event) throws IOException {
@@ -159,11 +163,15 @@ public final class Studio extends LocalApi {
         String trace = token(), site = "-", outcome = "INTERNAL";
         long start = System.nanoTime();
         boolean entered=false;
+        String version="-";
         try {
             budget.enter(session.user,System.currentTimeMillis());
             entered=true;
-            Tool t = catalog.snapshot().tools().get(name);
+            var snapshot=catalog.snapshot();
+            Tool t = preview?snapshot.tools().get(name):snapshot.resolve(name,session.user);
             require(t != null,404,"NOT_FOUND");
+            var track=snapshot.tracks().get(name);
+            version=preview?"draft":track.pilot().equals(session.user)?"pilot":"v"+track.history().size();
             if (preview) {
                 require(session.admin(),403,"ADMIN_REQUIRED");
                 require(!t.live(),409,"ALREADY_LIVE");
@@ -177,9 +185,11 @@ public final class Studio extends LocalApi {
             String ticket = session.grant;
             require(site.equals(erp.scope(session.user, ticket)),403,"SITE_DENIED");
             if (!preview) require(permits(session,client,t,site),403,"PLATFORM_DENIED");
-            var raw = erp.inventory(ticket,site,sku);
+            var raw = erp.inventory(ticket,site,sku,t.source());
             require(session.valid() && session.grant.equals(ticket),403,"BIND_REQUIRED");
-            require(catalog.snapshot().tools().get(name) == t,409,"STALE_TOOL");
+            var after=catalog.snapshot();
+            require(after.tools().get(name)==snapshot.tools().get(name) &&
+                    (preview || t.equals(after.resolve(name,session.user))),409,"STALE_TOOL");
             if (!preview) require(permits(session,client,t,site),403,"PLATFORM_DENIED");
             var data = JSON.createObjectNode();
             t.fields().forEach((key,alias) -> data.set(alias,raw.get(key)));
@@ -193,7 +203,35 @@ public final class Studio extends LocalApi {
             if(entered) budget.leave(session.user);
             record(of("traceId",trace,"at",Instant.now().toString(),"user",session.user,"site",site,
                     "tool",name,"status",outcome,"elapsedMs",(System.nanoTime()-start)/1_000_000,
-                    "channel",preview ? "PREVIEW" : client != null ? "MCP" : "HTTP"));
+                    "version",version,"channel",preview ? "PREVIEW" : client != null ? "MCP" : "HTTP"));
+        }
+    }
+
+    private Object probe(Session s,Tool tool,Catalog.Sample sample) throws IOException {
+        String trace=token(), outcome="INTERNAL", site="-";
+        long start=System.nanoTime();
+        boolean entered=false;
+        try {
+            budget.enter(s.user,System.currentTimeMillis());
+            entered=true;
+            String grant=s.grant;
+            site=erp.scope(s.user,grant);
+            require(site.equals("SA"),403,"SITE_DENIED");
+            var raw=erp.inventory(grant,site,sample.sku(),tool.source());
+            require(s.valid() && s.grant.equals(grant),403,"BIND_REQUIRED");
+            var data=JSON.createObjectNode();
+            tool.fields().forEach((key,alias)->data.set(alias,raw.get(key)));
+            require(data.path(tool.fields().get("sellable")).asInt(-1)==sample.expected(),409,"SAMPLE_MISMATCH");
+            outcome="OK";
+            return of("data",data,"traceId",trace,"source",tool.source());
+        } catch(Failure e) {
+            outcome=e.code;
+            throw e;
+        } finally {
+            if(entered) budget.leave(s.user);
+            record(of("traceId",trace,"at",Instant.now().toString(),"user",s.user,"site",site,
+                    "tool",tool.name(),"status",outcome,"elapsedMs",(System.nanoTime()-start)/1_000_000,
+                    "channel","REGRESSION"));
         }
     }
 
@@ -218,7 +256,9 @@ public final class Studio extends LocalApi {
             List<Object> available = new ArrayList<>();
             try {
                 String site = erp.scope(s.user,s.grant);
-                for (Tool t : catalog.snapshot().tools().values()) {
+                var state=catalog.snapshot();
+                for (String name : state.tools().keySet()) {
+                    Tool t=state.resolve(name,s.user);
                     if (permits(s,client,t,site)) {
                         available.add(t.schema(site));
                     }
@@ -312,8 +352,14 @@ public final class Studio extends LocalApi {
             case "GET /api/audit": return history("");
             case "GET /api/catalog": {
                 var snapshot=catalog.snapshot();
-                return of("connection",snapshot.connection(),"tools",snapshot.tools());
+                return of("connection",snapshot.connection(),"tools",snapshot.tools(),"tracks",snapshot.tracks());
             }
+            case "POST /api/import":
+                return Workshop.ingest(catalog,b);
+            case "POST /api/assist":
+                return Workshop.assist(b);
+            case "POST /api/lifecycle":
+                return Workshop.change(catalog,b,(tool,sample)->probe(s,tool,sample));
             case "POST /api/connect":
                 keys(b,"name","endpoint");
                 require(b.path("endpoint").asText().equals(erp.base + "/inventory"),400,"SOURCE_NOT_ALLOWED");
@@ -338,6 +384,7 @@ public final class Studio extends LocalApi {
                 if (path.endsWith("publish")) {
                     erp.scope(s.user,s.grant);
                     require(current.status().equals("TESTED"),409,"PREVIEW_FIRST");
+                    require(!current.source().equals("/inventory") || !erp.retired(),410,"SOURCE_RETIRED");
                     return catalog.change(current,current.with("LIVE"));
                 }
                 require(current.live(),409,"NOT_PUBLISHED");

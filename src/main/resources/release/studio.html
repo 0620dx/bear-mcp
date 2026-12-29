@@ -2,10 +2,10 @@
 <html lang="zh-CN">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bear MCP · 工具工作台</title>
-<link rel="stylesheet" href="/ui.css"><script defer src="/ui.js"></script>
+<link rel="stylesheet" href="/ui.css"><script defer src="/ui.js"></script><script defer src="/versions.js"></script>
 <header><div class="wrap row">
  <div class="brand"><span class="mark"></span>Bear MCP</div>
- <nav><button id="home" class="active">工具工作台</button><button id="permissions">访问权限</button><button id="history" hidden>调用审计</button><button id="ops" hidden>运行监测</button></nav>
+ <nav><button id="home" class="active">工具工作台</button><button id="create" hidden>工具生产</button><button id="change" hidden>版本管理</button><button id="permissions">访问权限</button><button id="history" hidden>调用审计</button><button id="ops" hidden>运行监测</button></nav>
  <a class="push" id="erp" target="_blank" rel="noopener">模拟 ERP ↗</a><span class="pill green">● 本机沙盒</span>
 </div></header>
 <main class="wrap">
@@ -36,6 +36,7 @@
     <section class="card">
      <div class="row"><span class="step">2</span><h2>配置业务工具</h2><span class="pill push" id="phase">新工具</span></div>
      <div class="pair">
+      <label class="wide">库存接口<select id="source"><option>/inventory</option><option>/inventory/v2</option></select></label>
       <label>工具标识<input id="name" value="stock_live" maxlength="48"></label>
       <label>开放范围<select id="audience"><option value="both">全部测试账号</option><option value="approval">需申请 · 限时授权</option><option value="warehouse">仅仓储岗</option><option value="lin">维护人 + 沙特运营</option><option value="mei">维护人 + 卡塔尔运营</option></select></label>
       <label class="wide">工具说明<input id="description" value="按站点和商品 SKU 查询当前可售库存" maxlength="160"></label>
@@ -51,7 +52,9 @@
    <div>
     <section class="card">
      <div class="row"><span class="step" id="s3">3</span><h2 id="runTitle">试调与发布</h2><button class="quiet push" id="refresh">↻ 刷新目录</button></div>
+     <label id="searchBox" class="block" hidden>按工具名或用途搜索<input id="findTool" type="search" placeholder="如：库存"></label>
      <label class="block">工具目录<select id="tools" aria-label="工具目录"><option>暂无工具</option></select></label>
+     <div id="usage" hidden><p id="purposeText"></p><code id="argsExample"></code><p id="clientHelp"></p></div>
      <p id="state">保存草稿后可试调，试调成功才能发布。</p>
      <div class="pair">
        <label>站点<select id="site"><option>SA</option><option>QA</option></select></label>
@@ -71,7 +74,7 @@
  </div>
  <section class="card" id="audit" hidden>
   <div class="row"><h2>最近 60 次调用</h2><input class="grow" id="trace" placeholder="输入完整 traceId 可查更早记录"><button id="search">查记录</button></div>
-  <div class="scroll"><table><thead><tr><th>时间</th><th>用户</th><th>工具</th><th>入口</th><th>站点</th><th>结果</th><th>耗时</th><th>调用编号</th></tr></thead><tbody id="records"></tbody></table></div>
+  <div class="scroll"><table><thead><tr><th>时间</th><th>用户</th><th>工具</th><th>版本</th><th>入口</th><th>站点</th><th>结果</th><th>耗时</th><th>调用编号</th></tr></thead><tbody id="records"></tbody></table></div>
  </section>
  <section id="team" hidden>
   <div class="card" id="applyBox">
@@ -101,6 +104,81 @@
    <p id="impact"></p><p>重新授权只需解除绑定后再绑定，无需编辑工具。此处检查连接与本人授权，不替代实际库存查询。</p>
   </div>
   <div class="card"><h2>近期调用</h2><p id="limits"></p><div id="counts"></div></div>
+ </section>
+ <section id="factory" hidden>
+  <div class="columns">
+   <div class="card">
+    <div class="row"><h2>从 OpenAPI 导入</h2><span class="pill push">JSON · 3.0 / 3.1</span></div>
+    <p>仅接收已登记库存服务的两条 GET 路径。不访问文档中的服务器或外部引用。</p>
+    <div class="row actions"><input id="file" type="file" class="grow" accept=".json" aria-label="选择 OpenAPI 文档"><button id="example">加载演示文档</button></div>
+    <textarea id="documentText" rows="8" spellcheck="false" aria-label="OpenAPI JSON" placeholder="在这里粘贴 OpenAPI JSON，或点击加载演示文档"></textarea>
+    <div class="row actions"><button id="inspect">解析接口</button><span id="skip" class="muted"></span></div>
+    <div id="options"></div>
+    <button id="import" class="primary actions" disabled>导入所选为草稿</button>
+   </div>
+   <div>
+    <div class="card">
+     <div class="row"><h2>辅助建工具</h2><select id="mode" class="push" aria-label="生成方式"><option value="rules">本地规则 · 非 AI</option><option value="model">本机模型</option></select></div>
+     <p>输入查询用途。建议只填入配置表单，检查字段与权限后再保存。</p>
+     <textarea id="goal" maxlength="100" rows="3" aria-label="业务描述">用新版库存接口查询每个 SKU 的可售件数</textarea>
+     <button class="primary actions" id="suggest">生成建议并填入表单</button>
+     <p>本机模型须预先配置。模型不可指定授权对象、访问地址或发布工具。</p>
+    </div>
+    <div class="card">
+     <h2>复制已有工具</h2>
+     <p>只复制接口和字段，不继承原工具的开放范围、审批、样例或票据。</p>
+     <div class="pair"><label>从工具<select id="copyFrom"></select></label><label>新标识<input id="copyTo" value="stock_copy"></label></div>
+     <button id="copyTool" class="actions">创建需审批的草稿</button>
+    </div>
+   </div>
+  </div>
+ </section>
+ <section id="versions" hidden>
+  <div class="card row"><strong>已发布工具</strong><select id="versionTool" aria-label="已发布工具"></select><span id="liveTag" class="pill green"></span><span class="pill" id="stageTag"></span><button id="reload" class="quiet push">↻ 刷新</button></div>
+  <div id="versionBody" class="columns">
+   <div>
+    <div class="card">
+     <div class="row"><h2>候选版本</h2><button class="push quiet" id="compatible">只换接口</button><button class="quiet" id="upgrade">同时改字段</button></div>
+     <div class="pair" id="revisionForm">
+      <label class="wide">上游接口<select id="nextSource"><option>/inventory</option><option>/inventory/v2</option></select></label>
+      <label class="wide">工具用途<input id="nextDescription" maxlength="160"></label>
+      <label>站点参数<input id="nextSite"></label><label>商品参数<input id="nextSku"></label>
+      <label>数量字段<input id="nextQty"></label><label>时间字段<input id="nextTime"></label>
+     </div>
+     <div class="row actions"><button id="stage" class="primary">保存候选</button><button id="testCandidate">回归试调</button><button id="discard" class="danger push">丢弃候选</button></div>
+     <div class="entry">
+      <div class="row"><strong>SA 回归样例</strong><select id="sampleSku" aria-label="回归 SKU"><option>B-100</option><option>B-200</option></select><label>预期件数 <input type="number" min="0" id="expected"></label><button id="sample">保存样例</button></div>
+      <p>修改样例后需重新试调。试用、发布、回退时均会重新查询库存。</p>
+      <pre id="probe" hidden></pre>
+     </div>
+    </div>
+    <div class="card">
+     <h2>分批迁移</h2><p>不授予新权限。试用人仍需原工具和 ERP 权限，其他人继续使用线上版本。</p>
+     <div class="row actions"><select id="pilotUser" aria-label="试用账号"><option value="lin">沙特运营 · lin</option><option value="mei">卡塔尔运营 · mei</option></select><button id="pilot">开始试用</button><button id="stopPilot">停止试用</button><button class="primary push" id="release">全量发布</button></div>
+    </div>
+   </div>
+   <div>
+    <div class="card">
+     <div class="row"><h2>版本对比</h2><span class="pill push" id="compareTag"></span></div>
+     <div class="scroll"><table><thead><tr><th>变更项</th><th>当前线上</th><th>比较目标</th></tr></thead><tbody id="diff"></tbody></table></div>
+     <p>原权限保持不变。切换字段前请通知依赖方刷新参数和返回值。</p>
+    </div>
+    <div class="card">
+     <h2>影响分析</h2><p id="impactSource"></p><div id="consumers"></div>
+     <details><summary>登记下游依赖</summary><div class="pair">
+      <label>类型<select id="kind"><option>Skill</option><option>Workflow</option><option>Report</option><option>Client</option><option>Tool</option></select></label>
+      <label>依赖字段<select id="depField"></select></label>
+      <label>名称<input id="consumer" maxlength="100"></label><label>负责人<input id="steward" maxlength="100"></label></div>
+      <button id="linkUse" class="actions">登记</button>
+     </details>
+     <p>只统计当前目录和手工登记的直接依赖，未登记的外部调用无法识别。</p>
+    </div>
+    <div class="card">
+     <div class="row"><h2>发布历史</h2><select id="past" aria-label="回退目标"></select><button id="rollback" class="push">验证并回退</button></div>
+     <p id="rollbackHelp">回退保留当前权限并追加新版本，不恢复旧审批。请先处理候选版本。</p>
+    </div>
+   </div>
+  </div>
  </section>
  <footer>Bear MCP · 本地演示　/　使用独立模拟 ERP，不接入生产数据</footer>
 </main></html>

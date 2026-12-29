@@ -29,6 +29,7 @@ final class Source {
                     case "INVALID_CODE" -> new Failure(400,"INVALID_CODE");
                     case "ERP_REVOKED" -> new Failure(403,"ERP_REVOKED");
                     case "ERP_SITE_DENIED" -> new Failure(403,"ERP_SITE_DENIED");
+                    case "SOURCE_RETIRED" -> new Failure(410,"SOURCE_RETIRED");
                     case "SKU_NOT_FOUND" -> new Failure(404,"SKU_NOT_FOUND");
                     default -> new Failure(502,"ERP_ERROR");
                 };
@@ -43,11 +44,14 @@ final class Source {
         } catch (IOException e) { throw new Failure(503,"ERP_UNAVAILABLE"); }
     }
 
-    void check() {
+    boolean retired() { return request("/status","",null).path("retired").asBoolean(); }
+
+    boolean check() {
         var data = request("/status", "", null);
         require("bear-erp".equals(data.path("service").asText()) &&
                 "GET /inventory".equals(data.path("endpoint").asText()) &&
                 "inventory.read".equals(data.path("action").asText()),502,"ERP_SCHEMA");
+        return data.path("retired").asBoolean();
     }
 
     String exchange(String user, String code) {
@@ -78,9 +82,12 @@ final class Source {
         return site;
     }
 
-    JsonNode inventory(String ticket, String site, String sku) {
+    JsonNode inventory(String ticket, String site, String sku, String source) {
+        require(Catalog.SOURCES.contains(source),400,"SOURCE_NOT_ALLOWED");
         require(site.matches("SA|QA") && sku.matches("[A-Z0-9-]{1,32}"),400,"INVALID_INPUT");
-        var data = request("/inventory?site=" + site + "&sku=" + sku,ticket,null);
+        var data = request(source+"?site=" + site + "&sku=" + sku,ticket,null);
+        if (source.endsWith("/v2") && data instanceof com.fasterxml.jackson.databind.node.ObjectNode raw)
+            raw.set("sellable",raw.remove("availableQty"));
         require(site.equals(data.path("region").asText()) && sku.equals(data.path("warehouseSku").asText())
                 && data.path("sellable").isInt() && data.path("asOf").isTextual(),502,"ERP_SCHEMA");
         return data;
