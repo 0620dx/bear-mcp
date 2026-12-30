@@ -44,6 +44,15 @@ final class HubSources {
             add(new Endpoint("stock_page","库存查询页 · B-100","WEB",erp.base+"/stock","SA",Map.of(),
                     List.of("field1"),normalize(sample)));
         }
+        for(var resource:Commerce.ALL)add(resource.endpoint(erp.base));
+        try(var input=Objects.requireNonNull(getClass().getResourceAsStream("/release/web-examples.json"))){
+            for(var row:JSON.readTree(input)){
+                var path=URI.create(row.path("startUrl").asText()).getPath();
+                require(Set.of("/forum","/parcel","/repair").contains(path),400,"INVALID_EXAMPLE");
+                add(new Endpoint(path.substring(1)+"_page",row.path("name").asText(),"WEB",erp.base+path,"SA",
+                        Map.of(),List.of("field1","field2"),normalize(row)));
+            }
+        }
         var file=System.getenv("BEAR_HUB_SOURCES");
         if(file==null||file.isBlank())return;
         var entries=JSON.readTree(Path.of(file).toFile());
@@ -122,15 +131,22 @@ final class HubSources {
     }
 
     JsonNode query(Endpoint ep,String grant,String site,Map<String,String> args){
+        return query(ep,grant,site,args,ignored -> {});
+    }
+
+    JsonNode query(Endpoint ep,String grant,String site,Map<String,String> args,java.util.function.IntConsumer status){
         if(ep.web())return BrowserReplay.run(ep);
-        if(ep.id().equals("products"))return erp.product(grant,site,args.get("sku"));
-        if(!ep.id().startsWith("local_"))return erp.inventory(grant,site,args.get("sku"),"/"+ep.id());
+        var resource=Commerce.find(ep.id());
+        if(resource!=null)return erp.document(resource,grant,site,args.get(resource.param()),status);
+        if(ep.id().equals("products"))return erp.product(grant,site,args.get("sku"),status);
+        if(!ep.id().startsWith("local_"))return erp.inventory(grant,site,args.get("sku"),"/"+ep.id(),status);
         // Exact operator-defined endpoint and query keys. Never forward an ERP grant.
         var url=new StringBuilder(ep.url()).append("?site=").append(site);
         args.forEach((k,v)->url.append('&').append(k).append('=').append(v));
         try {
             var request=HttpRequest.newBuilder(URI.create(url.toString())).timeout(Duration.ofSeconds(3)).GET().build();
             var result=http.send(request,HttpResponse.BodyHandlers.ofByteArray());
+            status.accept(result.statusCode());
             require(result.statusCode()==200 && result.body().length<=262144,502,"UPSTREAM_FAILED");
             var row=JSON.readTree(result.body());
             require(row.isObject() && site.equals(row.path("site").asText()),502,"UPSTREAM_SCOPE");

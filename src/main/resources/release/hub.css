@@ -1,3 +1,15 @@
+.labGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));gap:9px}
+.labGrid button{display:grid;gap:6px;text-align:left;padding:12px}
+.labGrid small{color:#526c75;font-weight:400}
+.labGrid button:hover{background:#effaf6;border-color:#34927d}
+#apiProbe{margin-top:12px;background:#f6f9fb;border:1px solid var(--line);padding:15px;border-radius:12px}
+#apiProbe .pair{margin-top:10px}#apiProbe summary{cursor:pointer;font-weight:600;color:#22556b;margin-top:14px}
+#probeHint{font-size:13px;overflow-wrap:anywhere;padding:6px 9px;border-radius:6px}
+#probeResult{font-size:13px;color:#405d69;overflow-wrap:anywhere;margin:14px 0}
+#probeResult .pair>div{min-width:0}
+#probeResult pre{margin:7px 0;min-height:146px;font-size:12px;line-height:1.6}
+#apiProbe pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto}
+#hubHeading{scroll-margin-top:90px}
 .hubTop{margin:0 0 18px}.hubLayout{display:grid;grid-template-columns:minmax(230px,27%) minmax(0,1fr);gap:18px;align-items:start}
 .hubLayout>*{min-width:0}.hubLayout p,.hubLayout button,.hubLayout label,#hubEndpoint{overflow-wrap:anywhere;white-space:normal}
 #hubList{display:grid;gap:8px;margin:14px 0;max-height:55vh;overflow:auto}

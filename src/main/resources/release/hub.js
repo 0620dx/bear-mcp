@@ -1,10 +1,13 @@
 // The browser edits a projection. Only the server can approve sources or mark a revision tested.
 (()=>{
- let catalog,selected,source,recording,rows=[],kind,epoch=0;
+ let catalog,selected,source,recording,rows=[],kind,epoch=0,probed=false;
  const val=id=>el(id).value.trim(),show=(id,on)=>el(id).hidden=!on;
  const text=(id,s)=>el(id).textContent=s;
  const states={DRAFT:'草稿',TESTED:'已试调',LIVE:'已发布',OFF:'已停用'};
  Object.assign(words,{
+  ERP_TIMEOUT:'ERP 响应超时，请检查模拟故障开关后重试。',ERP_UNAVAILABLE:'ERP 暂不可用。',ERP_REVOKED:'ERP 已撤销账号访问权限。',
+  PROBE_FIRST:'请先用当前账号调通这个接口（成功结果有效期 10 分钟）。',
+  ERP_ACTION_DENIED:'ERP 未授权此接口，请检查本人操作权限。',DOCUMENT_NOT_FOUND:'未找到该单据，请检查单号。',
   RECORDING_MISMATCH:'没有匹配的已登记录制，或步骤已改变。请维护人核对来源配置。',
   RECORDING_UNSUPPORTED:'仅支持已登记的本机单页 Playwright 点击与 XPath 提取。不能导入脚本、表单输入、提案或历史结果。',
   SOURCE_NOT_ALLOWED:'该来源未登记，请检查本机来源清单。',
@@ -18,12 +21,94 @@
  const getSource=id=>catalog.sources.find(s=>s.id===id);
  const live=()=>selected?.status==='LIVE';
  function clearOutput(){show('hubOutput',false);text('hubOutput','')}
+ const argsOf=()=>Object.fromEntries([...el('probeParams').querySelectorAll('input')].map(i=>[i.dataset.key,i.value.trim()]));
+ function resetProbe(){
+  probed=false;el('hubSave').disabled=true;
+  text('probeHint','调通后才能保存草稿');el('probeHint').className='';
+  text('probeJson','');text('probeRequest','');text('probeTrace','');show('probeResult',false);
+  text('builderTask',source?'请调用 hub_create_draft，根据「'+source.title+'」写用途说明。\n'+JSON.stringify({
+   url:source.url,name:'hub_'+source.id.replace('/','_')+'_ai',arguments:argsOf()
+  },null,2):'');
+ }
+ function configureProbe(ep){
+  const enabled=admin&&kind==='GET'&&!live();
+  show('hubEndpoint',!enabled);
+  show('apiProbe',enabled);el('hubSave').disabled=false;
+  if(!enabled)return;
+  el('probeParams').replaceChildren();
+  el('probeUrl').value=ep?.url||'';
+  const local=ep?.id.startsWith('local_');
+  el('probeAuth').disabled=!!local;el('probeAuth').value=local?'none':'bound';
+  el('probeAuth').options[1].text=local?'公开样例 · 不转发授权':'不带凭据 · 验证 401';
+  for(const [key,value] of Object.entries(ep?.inputs||{})){
+   const label=node('label',key),input=node('input');
+   input.dataset.key=key;input.value=value;label.append(input);el('probeParams').append(label);
+  }
+  resetProbe();
+ }
+ el('apiProbe').oninput=resetProbe;
+ el('probeUrl').onchange=()=>{
+  const ep=catalog.sources.find(x=>x.kind==='GET'&&x.url===val('probeUrl'));
+  if(ep&&ep!==source){el('hubSource').value=ep.id;el('hubSource').onchange()}
+ };
+ action('probeSend',async()=>{
+  resetProbe();
+  if(!source||val('probeUrl')!==source.url){text('probeHint',words.SOURCE_NOT_ALLOWED);return}
+  const seq=epoch;
+  el('hubForm').disabled=true;text('probeHint','请求中…');
+  let report;
+  try{report=await api('hub/probe',{url:source.url,arguments:argsOf(),auth:val('probeAuth')})}
+  catch(e){report=e.body||{error:e.message}}
+  finally{if(seq===epoch)el('hubForm').disabled=false}
+  if(seq!==epoch)return;
+  const status=report.httpStatus?'HTTP '+report.httpStatus:'未取得有效响应';
+  const duration=report.elapsedMs!=null?' · '+report.elapsedMs+' ms':'';
+  const msg=report.ok?'已调通，可保存草稿':report.httpStatus===401?'缺少授权，切换为本人 ERP 授权':reason(report.error);
+  text('probeHint',status+duration+' · '+msg);el('probeHint').className=report.ok?'good':'warn';
+  text('probeRequest',report.request?JSON.stringify(report.request,null,2):'未发出请求');
+  text('probeJson',JSON.stringify(report.response||{error:report.error},null,2));
+  text('probeTrace',report.traceId?'审计追踪 · '+report.traceId:'');
+  show('probeResult',true);
+  probed=!!report.ok;el('hubSave').disabled=!probed;
+ });
+ action('builderTicket',async()=>{
+  const v=await api('client',{only:'hub_create_draft',minutes:15});
+  try{await navigator.clipboard.writeText(v.ticket);notice('专用票据已复制，请配置给本机 LiveStdio。',true)}
+  catch{await api('revoke-client',{id:v.id});throw Error('复制失败，已注销票据。')}
+ });
+ function asRecording(r){
+  return {status:'recorded',id:r.id,startUrl:r.startUrl,endUrl:r.startUrl,
+   steps:r.steps.map(s=>({kind:s.kind,url:r.startUrl,target:{selector:s.selector,selectorType:'xpath',label:s.label}}))};
+ }
+ function templates(){
+  const box=el('labTemplates');box.replaceChildren();show('labTemplates',admin&&!!catalog);
+  if(!admin||!catalog)return;
+  for(const [type,label] of [['GET','ERP 接口 · 选一个开始调试'],['WEB','浏览器工作流 · 本机页面，只读回放']]){
+   const grid=node('div','','labGrid');
+   for(const ep of catalog.sources.filter(x=>x.kind===type&&!x.id.startsWith('local_'))){
+    const b=node('button');b.dataset.template=ep.id;
+    b.append(node('b',ep.title),node('small',type==='GET'?'GET '+new URL(ep.url).pathname:ep.recording.steps.length+' 步 · '+ep.paths.length+' 个输出'));
+    action(b,async()=>{
+     edit(type);
+     if(type==='GET'){el('hubSource').value=ep.id;el('hubSource').onchange()}
+     else{
+      await inspect(asRecording(ep.recording));
+      if(ep.id!=='stock_page')el('hubName').value='hub_'+ep.id.replace('_page','');
+     }
+     el('hubHeading').scrollIntoView({block:'start'});
+    });
+    grid.append(b);
+   }
+   box.append(node('h3',label),grid);
+  }
+ }
  function choose(){
+  templates();
   selected=source=recording=null;rows=[];epoch++;
   clearOutput();show('hubChoose',true);show('hubEditor',false);
   el('hubChoose').querySelector('.hubKinds').hidden=!admin;
   text('hubPrompt',admin?'选择工具来源':'暂无可用工具');
-  text('hubIntro',admin?'从数据来源开始，保存草稿、试调成功后即可发布。':'请联系维护人检查你的工具权限和当前站点。');
+  text('hubIntro',admin?'先调通接口或核对录制，再选择字段、试调草稿并发布。':'请联系维护人检查你的工具权限和当前站点。');
   for(const item of el('hubList').children)item.classList.remove('selected');
  }
  function list(){
@@ -46,7 +131,7 @@
   row.append(label,input);el('hubFields').append(row);
  }
  function fields(ep,spec){
-  source=ep;const box=el('hubEndpoint');box.replaceChildren();el('hubFields').replaceChildren();
+  source=ep;configureProbe(ep);const box=el('hubEndpoint');box.replaceChildren();el('hubFields').replaceChildren();
   if(!ep){if(spec&&admin)box.append(node('p','来源已移除，不能继续执行。请重新登记或停用。','warn'));return}
   box.append(node('b',ep.title+'　/　'+(ep.site==='*'?'跟随本人站点':ep.site+' 站')),node('div',ep.url));
   if(ep.recording){
@@ -58,7 +143,7 @@
   }
   for(const path of Object.keys(ep.inputs))field('inputs',path,spec?.inputs[path]||path);
   for(const path of ep.paths){
-   const alias=ep.id==='stock_page'?'available':path==='sellable'?'available':path.split('.').at(-1);
+   const alias=ep.recording&&ep.paths.length===2?(path==='field1'?'subject':'detail'):ep.id==='stock_page'?'available':path==='sellable'?'available':path.split('.').at(-1);
    field('outputs',path,spec?.outputs[path]||alias,!spec||!!spec.outputs[path]);
   }
  }
@@ -79,9 +164,7 @@
   el('hubSource').replaceChildren(...catalog.sources.filter(s=>s.kind==='GET').map(s=>new Option(s.title+' · '+s.url,s.id)));
   if(spec&&!web)el('hubSource').value=spec.source;
   if(ep?.recording){
-   const r=ep.recording;
-   recording={status:'recorded',id:r.id,startUrl:r.startUrl,endUrl:r.startUrl,
-    steps:r.steps.map(s=>({kind:s.kind,url:r.startUrl,target:{selector:s.selector,selectorType:'xpath',label:s.label}}))};
+   recording=asRecording(ep.recording);
   }
   fields(spec?ep:web?null:getSource(val('hubSource')),spec);
   show('hubSave',!live());show('hubRunBox',!!spec);
@@ -93,7 +176,7 @@
   const args=el('hubArgs');args.replaceChildren();
   if(spec)for(const [path,key] of Object.entries(spec.inputs)){
    const label=node('label',key),input=node('input');input.dataset.arg=key;
-   input.value=ep?.inputs[path]||(path==='sku'?'B-100':'');label.append(input);args.append(label);
+   input.value=ep?.inputs[path]||spec.examples?.[path]||'';label.append(input);args.append(label);
   }
   list();
  }
@@ -153,10 +236,19 @@
   for(const input of el('hubFields').querySelectorAll('input[data-group]:enabled')){
    body[input.dataset.group][input.dataset.path]=input.value.trim();
   }
-  const t=await api('hub/save',body);await load(t.name);notice('草稿已保存，下一步：试调。',true);
+  const samples=kind==='GET'?argsOf():{};
+  const t=await api('hub/save',body);await load(t.name);
+  for(const i of el('hubArgs').querySelectorAll('input')){
+   const key=Object.keys(body.inputs).find(k=>body.inputs[k]===i.dataset.arg);
+   if(samples[key])i.value=samples[key];
+  }
+  notice('草稿已保存，下一步：试调。',true);
   el('hubRunBox').scrollIntoView({block:'center'});
  });
  const ref=()=>({name:selected.name,revision:selected.revision});
+ document.addEventListener('studio-idle',()=>{
+  if(!el('apiProbe').hidden&&!probed)el('hubSave').disabled=true;
+ });
  action('hubRun',async()=>{
   const args=Object.fromEntries([...el('hubArgs').querySelectorAll('input')].map(i=>[i.dataset.arg,i.value.trim()]));
   show('hubOutput',true);text('hubOutput','执行中，请稍候…');
@@ -183,7 +275,7 @@
   catch{await api('revoke-client',{id:v.id});throw Error('复制失败，已注销票据。')}
  });
  document.addEventListener('library-clear',()=>{
-  choose();catalog=null;el('hubList').replaceChildren();el('hubFile').value='';
+  catalog=null;choose();resetProbe();text('builderTask','');el('probeUrl').value='';el('probeParams').replaceChildren();el('hubList').replaceChildren();el('hubFile').value='';
   for(const id of ['hubRow','hubSource','hubArgs','hubFields','hubEndpoint'])el(id).replaceChildren();
  });
 })();

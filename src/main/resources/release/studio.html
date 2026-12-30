@@ -345,12 +345,28 @@ UNKNOWN</textarea>
       <button id="hubApi"><b>GET</b><strong>API 工具</strong><span>连接已登记的只读接口，指定查询参数和返回字段。</span></button>
       <button id="hubWeb"><b>JSONL</b><strong>Browser-Agent 工作流</strong><span>选择录制文件，核对点击和提取步骤，用原引擎回放。</span></button>
      </div>
+     <div id="labTemplates" hidden></div>
     </section>
     <section class="card" id="hubEditor" hidden>
      <div class="row"><h2 id="hubHeading"></h2><span id="hubStatus" class="push pill"></span></div>
      <fieldset id="hubForm">
       <h3>01　数据来源</h3>
       <label class="block" id="hubPick">已登记的只读接口<select id="hubSource"></select></label>
+      <section id="apiProbe" hidden>
+       <label class="block">GET · 仅允许已登记地址，不含查询串<input id="probeUrl" autocomplete="off" spellcheck="false"></label>
+       <div class="pair"><label>身份<select id="probeAuth"><option value="bound">本人 ERP 授权 · Bearer</option><option value="none">不带凭据 · 验证 401</option></select></label>
+        <div id="probeParams"></div></div>
+       <div class="row actions"><button id="probeSend" class="primary">发送请求</button><span id="probeHint" role="status"></span></div>
+       <div id="probeResult" hidden>
+        <div class="pair"><div>请求 · 已隐藏凭据<pre id="probeRequest"></pre></div>
+         <div>响应 · 仅展示允许字段<pre id="probeJson"></pre></div></div>
+        <small id="probeTrace"></small>
+       </div>
+       <details><summary>用 MCP 让 AI 创建草稿</summary>
+        <p>将专用票据配置给本机 LiveStdio，再把下方任务交给客户端 AI。票据 15 分钟内可为已登记接口建草稿，不能发布。请勿把票据贴进聊天框。</p>
+        <pre id="builderTask"></pre><button id="builderTicket">复制建工具专用票据</button>
+       </details>
+      </section>
       <div id="hubUpload">
        <div class="row"><input id="hubFile" type="file" accept=".json,.jsonl" aria-label="录制文件"><button id="hubExample">载入库存样本</button></div>
        <p>选择 workflows.jsonl 或单条录制 JSON。仅接受已登记的本机 Playwright 录制，不执行上传的脚本。</p>

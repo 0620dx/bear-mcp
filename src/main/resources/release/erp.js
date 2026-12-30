@@ -31,4 +31,32 @@ async function save(v){
 }
 el('apply').onclick=()=>save({quantity:el('quantity').valueAsNumber,retired:el('retired').checked,slow:el('slow').checked,revoked:identities.filter(p=>el(p).checked)});
 el('reset').onclick=()=>save({quantity:24,retired:false,slow:false,revoked:[]});
-if(!popup)api('/status').then(display).catch(e=>el('feedback').textContent=e.message);
+if(!popup){
+ api('/status').then(display).catch(e=>el('feedback').textContent=e.message);
+ let data;
+ function render(){
+  const user=data.people.find(u=>u.user===el('scopeUser').value);
+  el('scopeList').replaceChildren();
+  for(const r of data.resources){
+   const label=document.createElement('label'),box=document.createElement('input');
+   box.type='checkbox';box.value=r.id+'.read';box.disabled=!user.base.includes(box.value);
+   box.checked=!box.disabled&&!user.blocked.includes(box.value);
+   label.append(box,' '+r.title);el('scopeList').append(label);
+  }
+ }
+ async function load(){
+  data=await api('/access-demo');render();
+ }
+ el('scopeUser').onchange=()=>{el('scopeMessage').textContent='';if(data)render()};
+ el('scopeSave').onclick=async()=>{
+  if(!data)return;
+  try{
+   el('scopeSave').disabled=el('scopeUser').disabled=true;
+   const blocked=[...el('scopeList').querySelectorAll('input:enabled:not(:checked)')].map(x=>x.value);
+   await api('/access-demo',{user:el('scopeUser').value,blocked});await load();
+   el('scopeMessage').textContent=' 已保存，下一次请求生效。';
+  }catch(e){el('scopeMessage').textContent=e.message}
+  finally{el('scopeSave').disabled=el('scopeUser').disabled=false}
+ };
+ load().catch(e=>el('scopeMessage').textContent=e.message);
+}

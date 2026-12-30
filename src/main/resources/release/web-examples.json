@@ -1,0 +1,125 @@
+[
+  {
+    "id": "98808fb8-9be2-4116-be9b-ae364afc593b",
+    "name": "开发者社区 · 草稿箱",
+    "startUrl": "http://127.0.0.1:37440/forum",
+    "endUrl": "http://127.0.0.1:37440/forum",
+    "status": "recorded",
+    "steps": [
+      {
+        "kind": "click",
+        "url": "http://127.0.0.1:37440/forum",
+        "target": {
+          "selector": "#open"
+        }
+      },
+      {
+        "kind": "extract",
+        "url": "http://127.0.0.1:37440/forum",
+        "target": {
+          "selector": "//*[@id=\"subject\"]",
+          "selectorType": "xpath",
+          "label": "主题"
+        }
+      },
+      {
+        "kind": "click",
+        "url": "http://127.0.0.1:37440/forum",
+        "target": {
+          "selector": "#more"
+        }
+      },
+      {
+        "kind": "extract",
+        "url": "http://127.0.0.1:37440/forum",
+        "target": {
+          "selector": "//*[@id=\"detail\"]",
+          "selectorType": "xpath",
+          "label": "详情"
+        }
+      }
+    ]
+  },
+  {
+    "id": "e5b53893-da81-4f3d-affa-783dd4fab21b",
+    "name": "承运商 · 运单跟踪",
+    "startUrl": "http://127.0.0.1:37440/parcel",
+    "endUrl": "http://127.0.0.1:37440/parcel",
+    "status": "recorded",
+    "steps": [
+      {
+        "kind": "click",
+        "url": "http://127.0.0.1:37440/parcel",
+        "target": {
+          "selector": "#open"
+        }
+      },
+      {
+        "kind": "extract",
+        "url": "http://127.0.0.1:37440/parcel",
+        "target": {
+          "selector": "//*[@id=\"subject\"]",
+          "selectorType": "xpath",
+          "label": "主题"
+        }
+      },
+      {
+        "kind": "click",
+        "url": "http://127.0.0.1:37440/parcel",
+        "target": {
+          "selector": "#more"
+        }
+      },
+      {
+        "kind": "extract",
+        "url": "http://127.0.0.1:37440/parcel",
+        "target": {
+          "selector": "//*[@id=\"detail\"]",
+          "selectorType": "xpath",
+          "label": "详情"
+        }
+      }
+    ]
+  },
+  {
+    "id": "3286e071-a490-4e53-ae05-610fa24f6d03",
+    "name": "本地工单台 · 售后复核",
+    "startUrl": "http://127.0.0.1:37440/repair",
+    "endUrl": "http://127.0.0.1:37440/repair",
+    "status": "recorded",
+    "steps": [
+      {
+        "kind": "click",
+        "url": "http://127.0.0.1:37440/repair",
+        "target": {
+          "selector": "#open"
+        }
+      },
+      {
+        "kind": "extract",
+        "url": "http://127.0.0.1:37440/repair",
+        "target": {
+          "selector": "//*[@id=\"subject\"]",
+          "selectorType": "xpath",
+          "label": "主题"
+        }
+      },
+      {
+        "kind": "click",
+        "url": "http://127.0.0.1:37440/repair",
+        "target": {
+          "selector": "#more"
+        }
+      },
+      {
+        "kind": "extract",
+        "url": "http://127.0.0.1:37440/repair",
+        "target": {
+          "selector": "//*[@id=\"detail\"]",
+          "selectorType": "xpath",
+          "label": "详情"
+        }
+      }
+    ]
+  }
+]

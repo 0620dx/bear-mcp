@@ -62,9 +62,10 @@ final class ToolHub {
         return Collections.unmodifiableMap(result);
     }
 
-    synchronized Spec save(ObjectNode b) throws IOException {
+    synchronized Spec save(ObjectNode b,String testedSource) throws IOException {
         keys(b,"name","description","audience","source","inputs","outputs","revision","recording");
         var name=field(b,"name","hub_[a-z0-9_]{1,44}");
+        require(!ApiLab.BUILDER.equals(name),400,"RESERVED_HUB");
         var current=find(name);
         require(current==null?tools.size()<100:!current.live(),409,"DISABLE_FIRST");
         require(field(b,"revision","[a-f0-9-]{0,36}").equals(current==null?"":current.revision()),409,"STALE_TOOL");
@@ -79,6 +80,7 @@ final class ToolHub {
         require(desc.length()>=2,400,"INVALID_DESCRIPTION");
         String audience=field(b,"audience","owner|lin|mei|both");
         require(!ep.site().equals("SA")||!audience.equals("mei"),400,"SITE_DENIED");
+        require(ep.web()||ep.stamp().equals(testedSource),409,"PROBE_FIRST");
         return write(new Spec(name,desc,audience,ep.id(),in,out,token(),"DRAFT",ep.stamp()));
     }
 

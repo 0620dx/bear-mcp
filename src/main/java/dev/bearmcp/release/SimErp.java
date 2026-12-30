@@ -13,6 +13,7 @@ public final class SimErp extends LocalApi {
     private final Map<String, Identity> codes = new ConcurrentHashMap<>();
     private final Map<String, Identity> grants = new ConcurrentHashMap<>();
     private volatile Set<String> revoked = Set.of();
+    private final Map<String,Set<String>> blocked=new ConcurrentHashMap<>();
     private volatile int quantity = 24;
     private volatile boolean slow, retired;
 
@@ -23,12 +24,48 @@ public final class SimErp extends LocalApi {
     private String site(String user) { return user.equals("mei") ? "QA" : "SA"; }
 
     @Override Object route(String method, String path, ObjectNode b, String auth) throws Exception {
+        if(method.equals("GET") && path.startsWith("/v1/")){
+            var r=Commerce.find(path.substring(4));
+            require(r!=null,404,"NOT_FOUND");
+            var identity=grants.get(auth);
+            require(identity!=null && identity.until.isAfter(Instant.now()),401,"BIND_REQUIRED");
+            var user=identity.user;
+            require(!revoked.contains(user),403,"ERP_REVOKED");
+            require(site(user).equals(b.path("site").asText()),403,"ERP_SITE_DENIED");
+            keys(b,"site",r.param());
+            if(slow)Thread.sleep(2200);
+            require(grants.containsKey(auth)&&identity.until.isAfter(Instant.now())&&!revoked.contains(user),403,"ERP_REVOKED");
+            require(Commerce.actions(user,blocked.getOrDefault(user,Set.of())).contains(r.action()),403,"ERP_ACTION_DENIED");
+            return Commerce.read(r,b,site(user),user.equals("mei")?12:quantity);
+        }
         switch (method + " " + path) {
             // Public synthetic supplier page, like /status. No credential or private data.
+            case "GET /forum":
+            case "GET /parcel":
+            case "GET /repair":
+                try(var html=Objects.requireNonNull(getClass().getResourceAsStream("/release"+path+".html"))){
+                    return new Html(new String(html.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8));
+                }
             case "GET /stock":
                 return new Html("<!doctype html><meta charset=utf-8><title>SA 库存核对</title>"
                         +"<h1>SA / B-100</h1><details><summary id=query>查询可售库存</summary>"
                         +"<p>可售件数：<span id=stock>"+quantity+"</span></p></details>");
+            case "GET /access-demo":
+                var rows=new ArrayList<Object>();
+                for(String u:List.of("owner","lin","mei"))
+                    rows.add(of("user",u,"base",Commerce.actions(u,Set.of()),"blocked",blocked.getOrDefault(u,Set.of())));
+                return of("people",rows,"resources",Commerce.ALL);
+            case "POST /access-demo":
+                keys(b,"user","blocked");
+                String account=field(b,"user","owner|lin|mei");
+                var denied=new HashSet<String>();
+                require(b.path("blocked").isArray(),400,"INVALID_FIELDS");
+                for(var action:b.path("blocked")){
+                    require(Commerce.actions(account,Set.of()).contains(action.asText()),400,"INVALID_ACTION");
+                    denied.add(action.asText());
+                }
+                blocked.put(account,Set.copyOf(denied));
+                return of("saved",true);
             case "GET /status":
                 return of("service","bear-erp","quantity",quantity,"slow",slow,"retired",retired,"revoked",revoked,
                         "endpoint","GET /inventory","action","inventory.read");
@@ -84,7 +121,8 @@ public final class SimErp extends LocalApi {
                 require(identity != null && identity.until().isAfter(Instant.now()),401,"BIND_REQUIRED");
                 String id = identity.user();
                 require(!revoked.contains(id),403,"ERP_REVOKED");
-                if (path.equals("/permissions")) return of("user",id,"site",site(id),"action","inventory.read");
+                if (path.equals("/permissions")) return of("user",id,"site",site(id),"action","inventory.read",
+                        "actions",Commerce.actions(id,blocked.getOrDefault(id,Set.of())));
                 keys(b,"site","sku");
                 require(site(id).equals(b.path("site").asText()),403,"ERP_SITE_DENIED");
                 if (slow) Thread.sleep(2200);

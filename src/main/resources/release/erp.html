@@ -20,11 +20,16 @@
   <p>该控制台只修改本次模拟 ERP 进程的合成数据，网关没有写库存的工具。</p>
   <label class="block">SA 站 · B-100 可售件数<input type="number" min="0" step="1" id="quantity"></label>
   <p>QA 站 B-100 为 12 件，两个站点 B-200 均为 0 件。</p>
-  <h3>撤销下列账号的库存权限</h3>
+  <h3>撤销账号访问权限（含库存及其他接口）</h3>
   <div class="row"><label><input type="checkbox" id="owner">维护人</label><label><input type="checkbox" id="lin">沙特运营</label><label><input type="checkbox" id="mei">卡塔尔运营</label></div>
   <label><input type="checkbox" id="watch">定时任务身份 · watch</label>
-  <h3>模拟故障</h3><label><input type="checkbox" id="retired">停用旧版 GET /inventory（新版 /inventory/v2 仍可用）</label><label><input type="checkbox" id="slow">库存接口延迟 2.2 秒，触发网关超时</label>
-  <div class="row actions"><button id="apply" class="primary">保存模拟条件</button><button id="reset">恢复默认值</button></div>
+  <h3>业务接口权限</h3>
+  <p>勾选代表允许。灰色为岗位未授予。只影响对应接口，不修改账号访问总开关。</p>
+  <label>测试账号<select id="scopeUser"><option value="lin">lin · 沙特运营</option><option value="mei">mei · 卡塔尔运营</option><option value="owner">owner · 维护人</option></select></label>
+  <div id="scopeList" class="pair"></div>
+  <button id="scopeSave" class="actions">保存接口权限</button><span id="scopeMessage"></span>
+  <h3>模拟故障</h3><label><input type="checkbox" id="retired">停用旧版 GET /inventory（新版 /inventory/v2 仍可用）</label><label><input type="checkbox" id="slow">业务接口延迟 2.2 秒，触发网关超时</label>
+  <div class="row actions"><button id="apply" class="primary">保存模拟条件</button><button id="reset">恢复库存默认值</button></div>
   <p id="feedback" role="status"></p>
 </section>
 </main></html>

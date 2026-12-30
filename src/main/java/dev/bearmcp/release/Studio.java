@@ -30,6 +30,7 @@ public final class Studio extends LocalApi {
         final String user;
         final long expires;
         volatile String grant = "";
+        volatile ApiLab.Receipt receipt;
         volatile boolean active = true;
         Session(String user) {
             this.user=user;
@@ -59,6 +60,7 @@ public final class Studio extends LocalApi {
     private void unbind(Session s) {
         String ticket = s.grant;
         s.grant = "";
+        s.receipt=null;
         clients.values().removeIf(v -> v.session() == s);
         erp.unlink(ticket);
     }
@@ -90,7 +92,10 @@ public final class Studio extends LocalApi {
                 var flow=flows!=null?flows.plan(only):null;
                 if(flow!=null)require(new Runner(s,null,site).allows(flow),403,"PLATFORM_DENIED");
                 var spec=hub==null?null:hub.find(only);
-                if(spec!=null)require(hub.visible(spec,s.user,site),403,"PLATFORM_DENIED");
+                if(hub!=null && only.equals(ApiLab.BUILDER)){
+                    require(s.admin() && minutes<=15,403,"ADMIN_REQUIRED");
+                }else if(spec!=null)require(hub.visible(spec,s.user,site) &&
+                        ApiLab.allowed(spec.source(),erp.permissions(s.user,s.grant)),403,"PLATFORM_DENIED");
                 else{
                     var selected=state.tools().get(flow==null?only:flow.tool());
                     require(selected!=null && selected.live(),403,"PLATFORM_DENIED");
@@ -307,6 +312,66 @@ public final class Studio extends LocalApi {
         public void close(){session.active=false;unbind(session);}
     }
 
+    private Reply probeApi(Session s,Client client,ObjectNode b,boolean create) throws IOException {
+        String trace=token(),grant=s.grant,site="-",outcome="INTERNAL",source="-";
+        long started=System.nanoTime();
+        boolean entered=false;
+        var report=JSON.createObjectNode().put("traceId",trace);
+        try{
+            require(s.admin(),403,"ADMIN_REQUIRED");
+            if(create){
+                if(b.has("arguments"))keys(b,"url","name","description","arguments");
+                else keys(b,"url","name","description");
+            }else{
+                keys(b,"url","arguments","auth");
+                s.receipt=null;
+            }
+            budget.enter(s.user,System.currentTimeMillis());
+            entered=true;
+            var ep=ApiLab.resolve(hub.sources,b);
+            source=ep.id();
+            var args=b.has("arguments")?ApiLab.parameters(ep,b.get("arguments")):ep.inputs();
+            boolean auth=create || field(b,"auth","bound|none").equals("bound");
+            site=erp.scope(s.user,grant);
+            require(ep.matches(site),403,"SITE_DENIED");
+            report.set("request",ApiLab.request(ep,site,args,auth));
+            long sent=System.nanoTime();
+            try{
+                var response=hub.sources.query(ep,auth?grant:"",site,args,status->report.put("httpStatus",status));
+                report.set("response",ApiLab.safeResponse(ep,response));
+            }finally{report.put("elapsedMs",(System.nanoTime()-sent)/1_000_000);}
+            var rights=erp.permissions(s.user,grant);
+            require(site.equals(rights.site()) && ApiLab.allowed(source,rights),403,"ERP_ACTION_DENIED");
+            synchronized(s){
+                require(s.valid()&&s.grant.equals(grant),403,"BIND_REQUIRED");
+                if(create){
+                    require(client!=null&&client.valid()&&clients.containsValue(client),403,"CLIENT_DENIED");
+                    synchronized(catalog){
+                        var draft=ApiLab.draft(ep,b);
+                        require(!catalog.snapshot().tools().containsKey(draft.path("name").asText()),409,"NAME_EXISTS");
+                        var created=hub.save(draft,ep.stamp());
+                        catalog.update(policy->policy.event(s.user,"DRAFT",created.name(),"MCP · "+ep.id()));
+                        report.remove("response");
+                        report.put("name",created.name()).put("status","DRAFT").put("audience","owner");
+                    }
+                }else s.receipt=new ApiLab.Receipt(ep.stamp(),grant,System.currentTimeMillis()+600_000);
+            }
+            outcome="OK";
+            return new Reply(200,report.put("ok",true));
+        }catch(Failure e){
+            outcome=e.code;
+            report.remove("response");
+            report.put("ok",false).put("error",outcome);
+            // 401 here belongs to the upstream request, not to the browser login.
+            return new Reply(e.status==401?403:e.status,report);
+        }finally{
+            if(entered)budget.leave(s.user);
+            audit.append(of("traceId",trace,"at",Instant.now().toString(),"user",s.user,"site",site,
+                    "tool",create?ApiLab.BUILDER:"GET "+source,"status",outcome,
+                    "elapsedMs",(System.nanoTime()-started)/1_000_000,"version","-","channel",create?"MCP":"PROBE"));
+        }
+    }
+
     private Reply runHub(Session s,Client client,ToolHub.Spec spec,ObjectNode arguments,boolean test) throws IOException {
         String trace=token(),site="-",status="INTERNAL",runId="",workflowId="";
         long start=System.nanoTime();
@@ -324,7 +389,9 @@ public final class Studio extends LocalApi {
             var result=hub.invoke(spec,arguments,site,grant);
             runId=result.path("runId").asText();
             workflowId=result.path("workflowId").asText();
-            require(s.valid() && grant.equals(s.grant) && site.equals(erp.scope(s.user,grant)),403,"BIND_REQUIRED");
+            var rights=erp.permissions(s.user,grant);
+            require(s.valid() && grant.equals(s.grant) && site.equals(rights.site()),403,"BIND_REQUIRED");
+            require(ApiLab.allowed(spec.source(),rights),403,"ERP_ACTION_DENIED");
             require(client==null || (client.valid() && clients.containsValue(client)),403,"CLIENT_DENIED");
             require(hub.find(spec.name())==spec,409,"STALE_TOOL");
             if(test)hub.transition(spec,"TESTED");
@@ -345,19 +412,22 @@ public final class Studio extends LocalApi {
 
     private Object manageHub(Session s,String op,ObjectNode body) throws IOException {
         if(op.equals("GET /api/hub")){
-            String site=erp.scope(s.user,s.grant);
+            var rights=erp.permissions(s.user,s.grant);
+            String site=rights.site();
             var items=new ArrayList<Object>();
             for(var spec:hub.list()){
                 if(s.admin())items.add(spec);
-                else if(hub.visible(spec,s.user,site))
+                else if(hub.visible(spec,s.user,site)&&ApiLab.allowed(spec.source(),rights))
                     items.add(of("name",spec.name(),"description",spec.description(),"status","LIVE",
-                            "inputs",spec.inputs(),"source",spec.source()));
+                            "inputs",spec.inputs(),"source",spec.source(),
+                            "examples",spec.source().startsWith("local_")?of():hub.sources.get(spec.source()).inputs()));
             }
             return of("items",items,"sources",s.admin()?hub.sources.all():List.of(),
                     "sample",s.admin()?hub.sources.sample:of(),
                     "runner",BrowserReplay.configured(),"site",site);
         }
         require(s.admin(),403,"ADMIN_REQUIRED");
+        if(op.equals("POST /api/hub/probe"))return probeApi(s,null,body,false);
         if(op.equals("POST /api/hub/inspect")){
             keys(body,"recording");
             erp.scope(s.user,s.grant);
@@ -372,16 +442,20 @@ public final class Studio extends LocalApi {
             return runHub(s,null,t,(ObjectNode)body.get("arguments"),true);
         }
         boolean disable=op.equals("POST /api/hub/disable");
-        if(!disable)erp.scope(s.user,s.grant);
+        var permissions=disable?null:erp.permissions(s.user,s.grant);
         ToolHub.Spec next;
         synchronized(catalog){
             if(op.equals("POST /api/hub/save")){
                 require(!catalog.snapshot().tools().containsKey(body.path("name").asText()),409,"NAME_EXISTS");
-                next=hub.save(body);
+                require(ApiLab.allowed(body.path("source").asText(),permissions),403,"ERP_ACTION_DENIED");
+                var check=s.receipt;
+                next=hub.save(body,check==null?"":check.valid(s.grant));
             }else{
                 keys(body,"name","revision");
                 require(disable||op.equals("POST /api/hub/publish"),404,"NOT_FOUND");
-                next=hub.transition(hub.current(body),disable?"OFF":"LIVE");
+                var current=hub.current(body);
+                if(!disable)require(ApiLab.allowed(current.source(),permissions),403,"ERP_ACTION_DENIED");
+                next=hub.transition(current,disable?"OFF":"LIVE");
                 if(disable)clients.values().removeIf(c->c.only().equals(next.name()));
             }
             catalog.update(policy->policy.event(s.user,next.status(),next.name(),next.audience()));
@@ -409,7 +483,12 @@ public final class Studio extends LocalApi {
         if (op.equals("GET /api/tools")) {
             List<Object> available = new ArrayList<>();
             try {
-                String site = erp.scope(s.user,s.grant);
+                var rights=erp.permissions(s.user,s.grant);
+                String site=rights.site();
+                if(hub!=null && client!=null && client.only().equals(ApiLab.BUILDER)){
+                    require(s.admin(),403,"ADMIN_REQUIRED");
+                    return of("tools",List.of(ApiLab.schema()),"site",site);
+                }
                 var state=catalog.snapshot();
                 for (String name : state.tools().keySet()) {
                     Tool t=state.resolve(name,s.user);
@@ -418,7 +497,7 @@ public final class Studio extends LocalApi {
                     }
                 }
                 if(hub!=null)for(var spec:hub.list()){
-                    if((client==null||client.allows(spec.name())) && hub.visible(spec,s.user,site))available.add(spec.schema());
+                    if((client==null||client.allows(spec.name())) && hub.visible(spec,s.user,site) && ApiLab.allowed(spec.source(),rights))available.add(spec.schema());
                 }
                 if(flows!=null) available.addAll(flows.schemas(new Runner(s,client,site)));
                 return of("tools",available,"site",site);
@@ -428,6 +507,10 @@ public final class Studio extends LocalApi {
         }
         if (method.equals("POST") && path.matches("/api/tools/[a-z][a-z0-9_]{0,47}")) {
             String name=path.substring("/api/tools/".length());
+            if(hub!=null && name.equals(ApiLab.BUILDER)){
+                require(client!=null && client.only().equals(ApiLab.BUILDER),403,"CLIENT_DENIED");
+                return probeApi(s,client,b,true);
+            }
             if(flows!=null && name.startsWith("flow_")){
                 var runner=new Runner(s,client,null);
                 return flows.submit(runner,runner.boundSite,name,b);

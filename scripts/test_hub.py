@@ -31,6 +31,10 @@ def run(env, procs, browser):
     owner, lin, mei = map(demo.login, ("owner", "lin", "mei"))
 
     def save(body):
+        if not body["recording"]:
+            ep = next(x for x in api("hub", session=owner)["sources"] if x["id"] == body["source"])
+            result = api("hub/probe", dict(url=ep["url"], arguments=ep["inputs"], auth="bound"), owner)
+            assert result["ok"] and result["httpStatus"] == 200
         w = api("hub/save", body, owner)
         return dict(name=w["name"], revision=w["revision"])
 
@@ -61,6 +65,7 @@ def run(env, procs, browser):
     api("hub/save", body, lin, 403)
     api("hub/save", dict(body, source="http://127.0.0.1:12345/"), owner, 409)
     api("hub/save", dict(body, outputs={"internalCost":"cost"}), owner, 400)
+    api("hub/save", body, owner, 409)
     ref = save(body)
     api("hub/publish", ref, owner, 409)
     args = {"code":"B-100"}
@@ -80,6 +85,9 @@ def run(env, procs, browser):
     ticket = api("client", dict(only="hub_item"), lin)["ticket"]
     api("hub", session=ticket, expected=403)
 
+    failed = api("hub/probe", dict(url=json.loads(Path(env["BEAR_HUB_SOURCES"]).read_text())[0]["url"],
+                                    arguments={"ref":"X-404"}, auth="bound"), owner, 502)
+    assert failed["httpStatus"] == 400 and "response" not in failed
     order = save(dict(body, name="hub_order", source="local_order", inputs={"ref":"code"},
                       outputs={"order.units":"units"}))
     assert api("hub/test", dict(order, arguments={"code":"X-100"}), owner)["data"] == {"units":0}

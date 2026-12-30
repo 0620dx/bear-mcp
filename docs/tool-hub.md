@@ -2,6 +2,8 @@
 
 任务卡 platform/tool-hub，基线 be2f858。范围：release 网关及静态资源、演示执行脚本、测试、文档和本地数据忽略项。不改 Browser-Agent、旧目录的数据格式或 main。
 
+新版本先看 [接口调试指南](api-lab.md)。GET 工具须先由维护人 POST /api/hub/probe 调通相同来源，工作流仍需先核对录制。
+
 契约：维护人在 /api/hub/save 保存 hub_ 草稿，/api/hub/test 带 name、revision、arguments 试调，同一 revision 才能发布。GET /api/tools 与 POST /api/tools/{name} 供 HTTP 和 MCP 共用。验收：API 投影、原引擎回放、未试调禁止发布、票据隔离、重启、撤权后拒绝。只接经登记的本机合成数据。
 
 ## 两分钟上手
@@ -19,7 +21,7 @@
 ### A. 发布一个商品查询接口
 
 1. 选择「API 工具」→「商品信息」。这是模拟 ERP 独立的 GET /products 接口，另有库存 v1、v2。连接地址由维护人预登记，员工不能输入地址或凭据。
-2. 保留 `hub_product`，填用途说明、开放范围。在输入映射把 sku 改为 code；输出只勾选 product.title，将它命名为 title。
+2. 用本人 ERP 授权和 B-100 点击「发送请求」，看到 HTTP 200 后保留 `hub_product`，填用途说明、开放范围。在输入映射把 sku 改为 code；输出只勾选 product.title，将它命名为 title。
 3. 「保存草稿」→ code 填 `B-100` →「试调草稿」。应看到 `data.title = 棉质短袖`，无内部字段。修改配置后必须重存重试；试调失败不会保留上次通过状态。
 4. 「发布工具」→「运行工具」。同名工具需先停用，再保存、试调和发布。授权用户也可以调用 `POST /api/tools/hub_product`，请求体 `{"code":"B-100"}`。站点由 ERP 本人授权自动提供，不能在参数里指定用户或站点。
 

@@ -18,7 +18,8 @@ class Demo:
         req = Request(url, data=None if data is None else json.dumps(data).encode(),
                       headers={"Content-Type": "application/json", "Authorization": "Bearer " + session})
         try:
-            result = urlopen(req, timeout=6)
+            # BrowserReplay owns a 28 s deadline. Let its structured errors reach the test.
+            result = urlopen(req, timeout=34 if path == "hub/test" else 6)
         except HTTPError as err:
             result = err
         with result:

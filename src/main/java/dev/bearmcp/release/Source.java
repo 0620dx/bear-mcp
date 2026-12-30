@@ -6,6 +6,7 @@ import java.net.URI;
 import java.net.http.*;
 import java.time.Duration;
 import java.util.Map;
+import java.util.function.IntConsumer;
 
 import static dev.bearmcp.release.LocalApi.*;
 
@@ -16,16 +17,23 @@ final class Source {
             .followRedirects(HttpClient.Redirect.NEVER).build();
 
     private JsonNode request(String path, String ticket, Map<String, String> post) {
+        return request(path,ticket,post,ignored -> {});
+    }
+
+    private JsonNode request(String path, String ticket, Map<String, String> post, IntConsumer status) {
         try {
             var req = HttpRequest.newBuilder(URI.create(base + path)).timeout(Duration.ofMillis(1200));
             if (!ticket.isBlank()) req.header("Authorization", "Bearer " + ticket);
             if (post != null) req.header("Content-Type","application/json")
                     .POST(HttpRequest.BodyPublishers.ofByteArray(JSON.writeValueAsBytes(post)));
             var response = client.send(req.build(), HttpResponse.BodyHandlers.ofByteArray());
+            status.accept(response.statusCode());
             var data = JSON.readTree(response.body());
             if (response.statusCode() != 200) {
                 throw switch (data.path("error").asText()) {
                     case "BIND_REQUIRED" -> new Failure(403,"BIND_REQUIRED");
+                    case "ERP_ACTION_DENIED" -> new Failure(403,"ERP_ACTION_DENIED");
+                    case "DOCUMENT_NOT_FOUND" -> new Failure(404,"DOCUMENT_NOT_FOUND");
                     case "INVALID_CODE" -> new Failure(400,"INVALID_CODE");
                     case "ERP_REVOKED" -> new Failure(403,"ERP_REVOKED");
                     case "ERP_SITE_DENIED" -> new Failure(403,"ERP_SITE_DENIED");
@@ -44,9 +52,9 @@ final class Source {
         } catch (IOException e) { throw new Failure(503,"ERP_UNAVAILABLE"); }
     }
 
-    JsonNode product(String ticket,String site,String sku) {
+    JsonNode product(String ticket,String site,String sku,IntConsumer status) {
         require(site.matches("SA|QA") && sku.matches("[A-Z0-9-]{1,32}"),400,"INVALID_INPUT");
-        var row=request("/products?site="+site+"&sku="+sku,ticket,null);
+        var row=request("/products?site="+site+"&sku="+sku,ticket,null,status);
         require(site.equals(row.path("site").asText()) && sku.equals(row.path("sku").asText()),502,"ERP_SCHEMA");
         return row;
     }
@@ -83,20 +91,36 @@ final class Source {
         }
     }
 
-    String scope(String user, String ticket) {
+    record Permissions(String site,java.util.Set<String> actions){}
+    String scope(String user,String ticket){return permissions(user,ticket).site();}
+    Permissions permissions(String user, String ticket) {
         require(!ticket.isBlank(),403,"BIND_REQUIRED");
         var data = request("/permissions",ticket,null);
         require(user.equals(data.path("user").asText()) &&
                 "inventory.read".equals(data.path("action").asText()),403,"ERP_DENIED");
         String site = data.path("site").asText();
         require(site.equals("SA") || site.equals("QA"),403,"ERP_DENIED");
-        return site;
+        var actions=new java.util.HashSet<String>();
+        data.path("actions").forEach(a->actions.add(a.asText()));
+        return new Permissions(site,actions);
+    }
+
+    JsonNode document(Commerce.Resource r,String grant,String site,String ref,IntConsumer status){
+        require(site.matches("SA|QA") && ref!=null && ref.matches("[A-Z0-9-]{1,32}"),400,"INVALID_INPUT");
+        var row=request(r.path()+"?site="+site+"&"+r.param()+"="+ref,grant,null,status);
+        require(row.path("code").asText().equals("000000") && row.path("site").asText().equals(site)
+                && ref.equals(row.path("data").path(r.param()).asText()),502,"ERP_SCHEMA");
+        return row;
     }
 
     JsonNode inventory(String ticket, String site, String sku, String source) {
+        return inventory(ticket,site,sku,source,ignored -> {});
+    }
+
+    JsonNode inventory(String ticket, String site, String sku, String source,IntConsumer status) {
         require(Catalog.SOURCES.contains(source),400,"SOURCE_NOT_ALLOWED");
         require(site.matches("SA|QA") && sku.matches("[A-Z0-9-]{1,32}"),400,"INVALID_INPUT");
-        var data = request(source+"?site=" + site + "&sku=" + sku,ticket,null);
+        var data = request(source+"?site=" + site + "&sku=" + sku,ticket,null,status);
         if (source.endsWith("/v2") && data instanceof com.fasterxml.jackson.databind.node.ObjectNode raw)
             raw.set("sellable",raw.remove("availableQty"));
         require(site.equals(data.path("region").asText()) && sku.equals(data.path("warehouseSku").asText())

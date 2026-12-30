@@ -93,9 +93,11 @@ abstract class LocalApi {
                         require(method.equals("GET"), 405, "METHOD");
                         String query = x.getRequestURI().getRawQuery();
                         if (query != null) {
-                            require(Set.of("/inventory","/inventory/v2","/products").contains(path) && query.matches("site=[A-Z]{2}&sku=[A-Z0-9-]{1,32}"),
-                                    400, "INVALID_QUERY");
-                            body.put("site", query.substring(5,7)).put("sku", query.substring(12));
+                            var resource=page.equals("erp") && path.startsWith("/v1/") ? Commerce.find(path.substring(4)):null;
+                            String param=resource==null?"sku":resource.param();
+                            require((resource!=null||Set.of("/inventory","/inventory/v2","/products").contains(path))
+                                    && query.matches("site=[A-Z]{2}&"+param+"=[A-Z0-9-]{1,32}"),400,"INVALID_QUERY");
+                            body.put("site",query.substring(5,7)).put(param,query.substring(9+param.length()));
                         }
                     }
                     String auth = h.getFirst("Authorization");
