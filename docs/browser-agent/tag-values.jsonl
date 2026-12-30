@@ -1,0 +1,2 @@
+{"id":"ca4a1d15-2e38-4b48-87db-70cdc30edb44","at":"2026-12-30T04:03:31.393Z","source":"record","workflowId":"8f1056f4-ac1c-46be-81e3-73354a54d1bc","step":2,"label":"可售库存","page":"http://127.0.0.1:57646/stock","values":["24"]}
+{"id":"84163812-0106-4acc-a49a-5f4074db3114","at":"2026-12-30T04:03:32.235Z","source":"replay","workflowId":"8f1056f4-ac1c-46be-81e3-73354a54d1bc","runId":"63a5a389-31f5-4cc5-b210-4fbbeae48965","step":2,"label":"可售库存","page":"http://127.0.0.1:57646/stock","values":["7"]}

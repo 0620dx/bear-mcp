@@ -1,0 +1,12 @@
+{
+  "format": "bear.browser-reference.draft.v0",
+  "source": "browser-agent",
+  "workflowId": "8f1056f4-ac1c-46be-81e3-73354a54d1bc",
+  "driver": "playwright",
+  "revision": "0335bbff86ba223c4ba05b6afc10f0fe7c3d44b3f7e15190bafddf964e3f5ccd",
+  "outputSteps": [
+    2
+  ],
+  "state": "REVIEW_REQUIRED",
+  "executable": false
+}
