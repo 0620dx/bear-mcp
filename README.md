@@ -2,7 +2,30 @@
 
 面向电商团队的 MCP 企业能力网关演示。把只读库存 API 发布为工具，按员工本人 ERP 权限调用，再把使用步骤、提示词与业务口径交给同事。HTTP、MCP stdio、版本管理和权限校验实际运行；账号、库存和销量均为合成示例。只监听本机，不用于生产。
 
-## 快速开始 · 2D 工作流与通知
+## 快速开始 · 统一工作台
+
+**[演示手册：75 秒分镜、操作台词、两张数据流图与复拍步骤](docs/showcase.md)** · [工作台 18092](http://127.0.0.1:18092/) · [模拟 ERP 18093](http://127.0.0.1:18093/)
+
+JDK 17、Python 3.9+。Windows 双击 `start-demo.cmd` 或运行 `.\start-demo.cmd`；Linux / macOS 运行 `sh ./start-demo.sh`。首次构建需要下载依赖。看到 Ready 后打开工作台，允许本机授权弹窗。
+
+1. 用沙特运营 lin 登录，确认同名 ERP 账号，在「工具工作台」运行 stock_live，SA / B-100 返回 24 件。
+2. 在模拟 ERP 改为 7 件再查。随后撤销 lin 的库存权限并保存；**不刷新原窗口**再次运行，预期 403 ERP_REVOKED，而非 0 件。
+3. 另开无痕窗口用 owner 登录，在「工作概览」点击最近调用编号，核对审计。录完在 ERP 恢复默认值。新场次可停机后运行 `.\start-demo.cmd --take take02`。
+
+![维护人工作概览](docs/console.png)
+
+也可使用 Docker Compose（与上述启动方式二选一）。在源码根目录先构建运行依赖，再启动；镜像不复制本机数据。容器端口只映射到 127.0.0.1，模拟机器人仅在容器内部接收。
+
+```powershell
+.\gradlew.bat -PuseHuaweiMirror test installDist
+docker compose -p bearshow up -d --build --wait
+# 停止并保留数据
+docker compose -p bearshow stop
+```
+
+默认数据目录为 `.bear-console`，Docker 使用独立命名卷。调用审计使用 SQLite，目录和任务仍使用 JSON，重启后重新授权。构建后可运行 `python scripts/test_console.py` 验证预置数据、授权、旧票据、审计与重启。下方分阶段入口仍可独立运行，不必同时启动。
+
+## 2D 工作流与通知（独立入口）
 
 JDK 17、Python 3.9+。在项目根目录运行：
 

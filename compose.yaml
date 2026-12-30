@@ -1,0 +1,16 @@
+services:
+  bear:
+    build: .
+    init: true
+    ports:
+      - "127.0.0.1:18092:18092"
+      - "127.0.0.1:18093:18093"
+    volumes:
+      - bear-data:/data
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request as u,pathlib; u.urlopen('http://127.0.0.1:18092/health',timeout=2); u.urlopen('http://127.0.0.1:18093/status',timeout=2); assert pathlib.Path('/data/catalog.json').exists() and not pathlib.Path('/data/initializing').exists()"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+volumes:
+  bear-data:

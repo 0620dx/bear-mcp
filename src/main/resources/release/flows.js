@@ -58,6 +58,7 @@
     details.append(node('p',r.sku+' · '+r.traceId));
    }
    scroll.append(grid);box.append(scroll,details);
+   if(admin)for(const r of job.rows)if(r.traceId)details.append(traceButton(r.traceId,'查看 '+r.sku+' 调用审计'));
   }
   if(job.delivery==='SKIPPED')box.append(node('p','未触发通知条件，仅保留查询报告。'));
   el('jobCancel').hidden=!['QUEUED','RUNNING'].includes(job.status);

@@ -45,6 +45,8 @@ function clearResult(){
  el('summary').textContent='—';el('outcome').textContent='等待调用';el('result').textContent='运行后显示实际返回的 JSON';
 }
 function screen(audit=false){
+ el('overview').hidden=el('refreshOverview').hidden=true;el('overviewNav').classList.remove('active');
+ el('manual').open=false;
  el('flowPanel').hidden=true;el('flowNav').classList.remove('active');
  el('library').hidden=true;el('shelf').classList.remove('active');
  el('team').hidden=el('healthPanel').hidden=el('factory').hidden=el('versions').hidden=true;
@@ -71,7 +73,7 @@ function buttons(){
  el('save').disabled=!bound||!!live;
  for(const id of ['source','name','description','siteKey','skuKey','audience','sellable','asOf'])el(id).disabled=!!live;
  el('status').textContent=bound?'● 已绑定同名 ERP 账号':'尚未绑定 · 仅使用合成数据';
- el('manage').hidden=!admin;
+ el('manage').hidden=!admin;el('status').classList.toggle('online',bound);
  el('s3').hidden=!admin;el('runTitle').textContent=admin?'试调与发布':'库存查询';
  document.querySelector('.columns').classList.toggle('reader',!admin);
  el('guide').textContent=!bound?'点击登录并授权，在弹出的模拟 ERP 中确认测试身份。':
@@ -92,7 +94,7 @@ function forget(){
  el('site').value='SA';el('sku').value='B-100';el('trace').value=el('code').value='';el('connection').value='海外仓 ERP';
  for(const id of ['requests','applyTool','tickets','members','changes','counts','impact','checkStatus','limits'])el(id).replaceChildren();
  el('purpose').value='';el('manual').open=false;
- defaults();clearResult();screen();buttons();
+ defaults();clearResult();screen();buttons();if(unified)landing();
 }
 function select(keep=false){
  const t=current();
@@ -144,7 +146,7 @@ async function login(){
 }
 async function bind(code){
  await login();await api('bind',{code});bound=true;el('code').value='';
- await refresh();buttons();notice('授权成功。当前会话已绑定本人 ERP 测试账号。',true);
+ await refresh();buttons();if(unified)await overview();else notice('授权成功。当前会话已绑定本人 ERP 测试账号。',true);
 }
 action('link',async()=>{
  popup=window.open(erp+'/#user='+el('user').value+'&from='+encodeURIComponent(location.origin),'bearERP','width=600,height=530');
@@ -217,12 +219,12 @@ action('history',async()=>{screen(true);await audit()});
 action('search',audit);
 action('home',async()=>{screen();await refresh()});
 async function init(){
- const health=await (await fetch('/health')).json();erp=health.erp;
+ const health=await (await fetch('/health')).json();erp=health.erp;unified=!!health.console;
  el('flowNav').hidden=!health.flows;
  el('erp').href=erp+'/';el('endpoint').textContent=erp+'/inventory';
  if(!session)return forget();
  const me=await api('me');el('user').value=me.user;bound=me.bound;admin=me.user==='owner';
- screen();buttons();await refresh();
+ screen();buttons();await refresh();if(unified&&bound)await overview();
 }
 const labels={APPROVED:'已批准',PENDING:'待审批',REJECTED:'已拒绝',REVOKED:'已撤销',EXPIRED:'已到期',RETIRED:'工具停用',
  ROLE:'调整岗位',BIND:'绑定',LOGOUT:'退出',UNBIND:'解除绑定',CLIENT_CREATE:'签发票据',CLIENT_REVOKE:'撤销票据',

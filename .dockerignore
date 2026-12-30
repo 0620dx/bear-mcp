@@ -1,0 +1,9 @@
+**
+!Dockerfile
+!build/
+!build/install/
+!build/install/bear-mcp/
+!build/install/bear-mcp/lib/
+!build/install/bear-mcp/lib/*.jar
+!scripts/
+!scripts/*.py

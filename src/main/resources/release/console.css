@@ -1,0 +1,101 @@
+body.studio{--accent:#156455;--line:#dfe6e6;--rail:210px;margin:0;background:#f4f7f7;color:#142e35;font:14px/1.6 "Segoe UI","Microsoft YaHei",sans-serif}
+.studio .rail{position:fixed;inset:0 auto 0 0;width:var(--rail);padding:0 15px 16px;background:#102a32;color:#fff;display:flex;flex-direction:column;border:none;overflow:auto;z-index:20}
+.studio .brand{padding:20px 10px 27px;margin:0;letter-spacing:-.4px;font-size:20px}
+.studio .mark{background:#62e1bf;border-radius:10px}
+.studio .mark:before,.studio .mark:after{background:#102a32}
+.studio .mark:after{box-shadow:15px 0 #102a32,4px 7px 0 -2px #62e1bf,11px 7px 0 -2px #62e1bf,7.5px 11px 0 -2px #62e1bf}
+.studio nav{display:block}
+.studio nav small,.railBase small{display:block;font-size:11px;letter-spacing:1.3px;color:#93aeb5;margin:26px 12px 9px}
+.studio nav button,.railBase a,.todo{display:flex;align-items:center;gap:13px;width:100%;text-align:left}
+.studio svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.studio nav button,.railBase a{padding:11px 14px;color:#ccdade;margin-bottom:3px;font-weight:500}
+.studio nav button:hover,.railBase a:hover{color:#fff;background:#193944}
+.studio nav .active,.studio nav .active:hover{color:#8bf1d0;background:#204940;font-weight:650}
+.railBase{margin-top:auto;padding-top:26px}
+.railBase a{border-top:1px solid #31505b;padding-top:17px}
+.railBase a span{margin-left:auto}
+.railBase small{margin-top:5px}
+.studio main.wrap{margin:0 0 0 var(--rail);padding:0 clamp(18px,3vw,58px) 24px;width:auto;min-width:0}
+.studio main.wrap> :not(.identity){max-width:1440px;margin-left:auto;margin-right:auto}
+.studio .identity{background:white;margin:0 clamp(-58px,-3vw,-18px);padding:13px clamp(18px,3vw,58px);display:flex;align-items:center;gap:16px;border-bottom:1px solid var(--line)}
+.studio .account{flex:1;gap:10px}
+.studio .account .push{margin-left:auto}
+.studio .account button,.studio .account select{padding:6px 11px;font-size:13px}
+.studio .product{font-size:15px;letter-spacing:.35px}
+.studio .account .muted{padding-left:12px;font-size:12px;border-left:1px solid var(--line)}
+.studio .account .online{color:var(--accent)}
+#toggleNav{display:none}
+.studio #manual{margin:0;position:relative}
+.studio #manual summary{font-weight:600;white-space:nowrap}
+.connectCard{z-index:12;position:absolute;right:0;top:38px;width:min(420px,92vw);border-radius:14px;padding:18px 20px;background:white;box-shadow:0 14px 50px #0d33332b;border:1px solid var(--line)}
+.connectCard .row{margin-top:14px}
+.studio #code{width:auto}
+.studio .heading{margin:24px 0 20px}
+.studio h1{font-size:26px;letter-spacing:.2px}
+.studio h2{font-size:16px}
+.studio .heading p{margin-top:3px}
+.studio p,.studio .muted,.studio footer{color:#586d76}
+.studio button,.studio input,.studio textarea,.studio select{border-color:#d2dcde;color:#213b44}
+.studio label{color:#415c64}
+.studio button:not(:disabled):hover{background-color:#e8f5f0;border-color:#74ad9e;color:#104c40}
+.studio .primary,.studio .primary:not(:disabled):hover{background:#126657;color:white;border-color:#126657}
+.studio .primary:not(:disabled):hover{background:#0b5246}
+.studio .danger{background:#fff6f3;border-color:#f2d8d5;color:#a0322a}
+.studio :focus-visible{outline:3px solid #75c8af;outline-offset:2px}
+.studio .quiet{color:var(--accent)}
+.studio .card{border-radius:14px;box-shadow:0 2px 3px #12303404}
+.studio .step,.studio .pill,.studio .tag{color:#345878;background:#ecf2fa}
+.studio .good,.studio .green,.studio .step{background:#def6ec;color:#126657}
+.studio .warn{background:#fff2dd;color:#94450c}
+.studio th{background:#f4f7f8;color:#586d76}
+.studio td{color:#243f48}
+.studio tr:hover td{background:#f7fbfa}
+.studio .endpoint,.studio #entryText,.studio #flowSteps div,.studio #jobMessage,.studio #usage{background:#f3f7f7;color:#29434b}
+.studio #usage code,.studio #report h3,.studio #flowSteps b{color:var(--accent)}
+.studio #entries button.selected,.studio #flowRows .selected{border-color:#74b1a0;background:#eaf8f3;color:#125949}
+.studio pre{background:#102d35;color:#c9f3e5}
+.studio #jobProgress{accent-color:var(--accent)}
+.studio nav button:not(:disabled):hover{color:white;background:#21474f;border-color:transparent}
+.studio #notice{margin-bottom:16px}
+#overview .card{margin-bottom:18px}
+.metrics,.overviewGrid,.intro{display:grid;gap:16px}
+.metrics{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:18px}
+.metric{padding:18px 20px;border:1px solid var(--line);border-radius:14px;text-align:left;min-width:0}
+.metric>.row{gap:10px;font-size:14px}
+.metric svg,.todo svg{color:#10755c}
+.metric svg{box-sizing:content-box;padding:7px;border-radius:10px;background:#e0f6ee}
+.metric:nth-child(2) svg{color:#2263a8;background:#e5f1fe}
+.metric:nth-child(3) svg{color:#785213;background:#fff2d5}
+.metric:nth-child(4) svg{color:#6164a5;background:#eeedfe}
+.metric strong{font-size:32px;line-height:1.35;display:block;margin:8px 0 0;font-variant-numeric:tabular-nums}
+#overview small{font-size:12px;color:#617580}
+.overviewGrid{grid-template-columns:minmax(0,1.65fr) minmax(295px,1fr)}
+#overview #pulse{background:linear-gradient(110deg,#113842,#0f4f49);color:white;border:0;position:relative;overflow:hidden;padding:19px 24px}
+#pulse:before,.welcomeTop:before{content:"";width:380px;height:380px;position:absolute;right:-200px;top:-185px;border:1px solid #9af5d029;border-radius:50%;box-shadow:0 0 0 30px #90ffe208,0 0 0 60px #90ffe208,0 0 0 90px #90ffe209;pointer-events:none}
+#pulse p,#pulse .muted,#overview #pulse small{color:#b2d3d3}
+#pulse .quiet{color:#92efce;padding:3px 6px}
+#pulse .quiet:hover{color:#115541}
+#pulse .job-head{margin-top:15px;gap:8px}
+#pulse .job-head strong{font:600 15px Consolas,monospace}
+.runline{margin:14px 0 9px;padding:12px 0;display:grid;grid-template-columns:repeat(3,1fr);border-block:1px solid #c4ece52b}
+.runline>div+div{padding-left:24px;border-left:1px solid #c4ece52b}
+.runline strong{font-size:22px;display:block}
+.runline>div:nth-child(2){color:#ffdb92}
+#focus h2{margin-bottom:10px}
+.todo{padding:14px 3px;gap:11px;border-radius:0;border:none;background:transparent}
+.todo+.todo{border-top:1px solid var(--line)}
+.todo .push{margin-left:auto;color:#165e52;font-size:13px}
+#recents .scroll{margin-top:12px}
+#recents button.quiet{padding:3px 6px}
+#recents td,#recents th{padding:10px 12px}
+#recents td:nth-child(2),#recents td:last-child button{font:13px Consolas,monospace}
+#overview #welcome{padding:0;overflow:hidden}
+.welcomeTop{background:linear-gradient(112deg,#0d3440,#12594e);padding:clamp(24px,5vw,75px);position:relative;overflow:hidden}
+.welcomeTop .eyebrow{color:#8ee9cc;font-weight:600;letter-spacing:1.8px;font-size:12px}
+.welcomeTop h2{margin-top:18px;font-size:clamp(23px,3vw,40px);color:#fff}
+.welcomeTop p{color:#c2dfd9;font-size:15px}
+#startAuth{margin-top:30px;background:#80ecc4;color:#103c36;font-weight:650;border:0;padding:12px 18px}
+.intro{grid-template-columns:repeat(3,1fr);padding:30px 36px}
+@media(max-width:1160px){body.studio{--rail:178px}.metric{padding:14px}.metrics{gap:10px}.product{display:none}.studio .team-grid,.studio .flow-grid{grid-template-columns:minmax(0,1fr)}.studio .account .muted{border:none;padding:0}}
+@media(max-width:1000px){body.studio{--rail:0px}.studio .rail{display:none}.studio.navOpen .rail{display:flex;width:220px;box-shadow:10px 0 80px #122d3859}#toggleNav{display:block}.studio .identity{gap:8px}.studio #manual{font-size:12px}}
+@media(max-width:760px){.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.overviewGrid,.intro{display:block}.intro>div+div{margin-top:18px}.studio .account .muted{width:100%;order:5}.studio .identity{align-items:start;flex-wrap:wrap}.studio #manual{position:static;padding:6px 0}.connectCard{right:10px;top:65px}.studio .heading{margin:16px 0}.studio .card{padding:16px}.metric .row{gap:5px}.metric small{font-size:11px}.runline>div+div{padding-left:10px}.studio .account .push{margin-left:0}.metric strong{font-size:26px}#overview #pulse{padding:16px}#refreshOverview{font-size:12px}.studio .account{min-width:260px}.studio .account button,.studio .account select{padding:6px 8px}}

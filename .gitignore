@@ -15,4 +15,5 @@ __pycache__/
 .bear-versions/
 .bear-library/
 .bear-flows/
+.bear-console/
 .DS_Store

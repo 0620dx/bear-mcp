@@ -42,6 +42,6 @@
 |---|---|---|
 | Studio | BEAR_STUDIO_PORT=18081 | 管理、HTTP 调用、审计；更换端口时 LiveStdio 也使用同值 |
 | SimErp | BEAR_ERP_PORT=18082 | 另一个 JVM，仅使用合成数据 |
-| 数据目录 | BEAR_DATA=.bear-local | 单写入进程锁；catalog.json 原子替换，calls.jsonl 追加记录。目录由 Git 忽略 |
+| 数据目录 | BEAR_DATA=.bear-local | 单写入进程锁；catalog.json 原子替换，audit.db 保存调用索引，已有 calls.jsonl 首次迁移后保留原文件。目录由 Git 忽略 |
 
 首版只允许一个库存连接和一个业务动作，不支持任意 URL、任意方法或通用表达式。允许给站点和 SKU 改入参名称，调整对外返回字段名；源字段只允许 sellable、asOf、warehouseSku、region，前两项必需。维护人有工具管理权，仍需拥有 ERP 本人的读取权才能读数据。测试账号和演示口令公开，预填便于演示，**不构成真实企业身份认证**。真实接入前需替换登录授权体系，并补齐正式数据隔离、审计存储、容量测试和部署治理。本版没有接生产 ERP、真实 SQL、问数服务或网页回放项目。

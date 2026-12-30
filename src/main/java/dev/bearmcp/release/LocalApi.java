@@ -69,7 +69,7 @@ abstract class LocalApi {
                 require(host.equals(h.getFirst("Host")) && (origin == null || origin.equals("http://" + host)),
                         403, "LOCAL_ONLY");
                 String path = x.getRequestURI().getRawPath(), method = x.getRequestMethod();
-                if (method.equals("GET") && (Set.of("/", "/ui.js", "/ui.css").contains(path) || (page.equals("studio") && Set.of("/versions.js","/library.js","/flows.js").contains(path)))) {
+                if (method.equals("GET") && (Set.of("/", "/ui.js", "/ui.css").contains(path) || (page.equals("studio") && Set.of("/versions.js","/library.js","/flows.js","/console.js","/console.css").contains(path)))) {
                     String file = path.equals("/") ? page + ".html" : path.equals("/ui.js") ? page + ".js" : path.substring(1);
                     type = path.equals("/") ? "text/html" : path.endsWith(".js") ? "text/javascript" : "text/css";
                     try (var stream = LocalApi.class.getResourceAsStream("/release/" + file)) {
@@ -121,7 +121,7 @@ abstract class LocalApi {
     }
 
     void listen(int port, String page) throws IOException {
-        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 32);
+        var server = HttpServer.create(new InetSocketAddress("1".equals(System.getenv("BEAR_DOCKER"))?"0.0.0.0":"127.0.0.1", port), 32);
         var pool = Executors.newFixedThreadPool(8);
         server.setExecutor(pool);
         server.createContext("/", x -> serve(x, port, page));

@@ -16,7 +16,7 @@ public final class Studio extends LocalApi {
     private final Source erp = new Source();
     private final Catalog catalog;
     private final Flows flows;
-    private final Path audit;
+    private final AuditLog audit;
     private final Map<String,Session> sessions = new ConcurrentHashMap<>();
     private final CallBudget budget = new CallBudget(Integer.parseInt(System.getenv().getOrDefault("BEAR_CALLS_PER_MINUTE","30")));
     private record Client(Session session, String only, String id, long until) {
@@ -41,7 +41,7 @@ public final class Studio extends LocalApi {
     Studio(Path dir) throws IOException {
         catalog = new Catalog(dir);
         flows=Flows.enabled()?new Flows(dir):null;
-        audit = dir.resolve("calls.jsonl");
+        audit = new AuditLog(dir);
     }
 
     public static void main(String[] args) throws Exception {
@@ -129,7 +129,7 @@ public final class Studio extends LocalApi {
             try { erp.scope(s.user,s.grant); } catch(Failure e) { binding=e.code; }
         } else binding="UNKNOWN";
         var counts=new TreeMap<String,Integer>();
-        var recent=JSON.valueToTree(history("")).path("entries");
+        var recent=JSON.valueToTree(audit.read("")).path("entries");
         for(var entry:recent) {
             String code=entry.path("status").asText();
             String category=switch(code) {
@@ -149,26 +149,6 @@ public final class Studio extends LocalApi {
                 (!state.tracks().get(n).pilot().isBlank() && state.tracks().get(n).candidate().source().equals("/inventory"))).toList();
         return of("network",network,"binding",binding,"tools",affected,"counts",counts,
                 "samples",recent.size(),"perMinute",budget.limit,"parallel",2,"retired",retired,"blocked",retired?legacy:List.of());
-    }
-
-    private synchronized void record(Object event) throws IOException {
-        Files.writeString(audit,JSON.writeValueAsString(event) + "\n",StandardOpenOption.CREATE, StandardOpenOption.APPEND);
-    }
-
-    private synchronized Object history(String id) throws IOException {
-        var entries = new ArrayDeque<Object>();
-        if (Files.exists(audit)) {
-            try (var lines = Files.newBufferedReader(audit)) {
-                for (String line; (line = lines.readLine()) != null;) {
-                    var item = JSON.readTree(line);
-                    if (!id.isEmpty() && item.path("traceId").asText().equals(id)) return item;
-                    if (entries.size() >= 60) entries.removeLast();
-                    entries.addFirst(item);
-                }
-            }
-        }
-        require(id.isEmpty(),404,"TRACE_NOT_FOUND");
-        return of("entries",entries);
     }
 
     private Reply execute(Session session, String name, ObjectNode args, boolean preview, Client client) throws IOException {
@@ -213,7 +193,7 @@ public final class Studio extends LocalApi {
             return new Reply(e.status,of("error",outcome,"traceId",trace));
         } finally {
             if(entered) budget.leave(session.user);
-            record(of("traceId",trace,"at",Instant.now().toString(),"user",session.user,"site",site,
+            audit.append(of("traceId",trace,"at",Instant.now().toString(),"user",session.user,"site",site,
                     "tool",name,"status",outcome,"elapsedMs",(System.nanoTime()-start)/1_000_000,
                     "version",version,"channel",preview ? "PREVIEW" : client != null ? "MCP" : "HTTP"));
         }
@@ -241,7 +221,7 @@ public final class Studio extends LocalApi {
             throw e;
         } finally {
             if(entered) budget.leave(s.user);
-            record(of("traceId",trace,"at",Instant.now().toString(),"user",s.user,"site",site,
+            audit.append(of("traceId",trace,"at",Instant.now().toString(),"user",s.user,"site",site,
                     "tool",tool.name(),"status",outcome,"elapsedMs",(System.nanoTime()-start)/1_000_000,
                     "channel","REGRESSION"));
         }
@@ -323,7 +303,7 @@ public final class Studio extends LocalApi {
 
     @Override Object route(String method,String path,ObjectNode b,String auth) throws Exception {
         String op = method + " " + path;
-        if (op.equals("GET /health")) return of("service","bear-studio","erp",erp.base,"flows",flows!=null);
+        if (op.equals("GET /health")) return of("service","bear-studio","erp",erp.base,"flows",flows!=null,"console","1".equals(System.getenv("BEAR_CONSOLE")));
         if (op.equals("POST /api/login")) {
             keys(b,"user","pin");
             String user = b.path("user").asText();
@@ -434,7 +414,7 @@ public final class Studio extends LocalApi {
         }
         require(s.admin(),403,"ADMIN_REQUIRED");
         if (method.equals("GET") && path.matches("/api/audit/[a-f0-9-]{36}")) {
-            return history(path.substring("/api/audit/".length()));
+            return audit.read(path.substring("/api/audit/".length()));
         }
         switch (op) {
             case "POST /api/role": {
@@ -458,7 +438,7 @@ public final class Studio extends LocalApi {
                 return of("decision",action);
             }
             case "GET /api/monitor": return monitor(s);
-            case "GET /api/audit": return history("");
+            case "GET /api/audit": return audit.read("");
             case "GET /api/catalog": {
                 var snapshot=catalog.snapshot();
                 var materials=new ArrayList<Object>();

@@ -1,30 +1,62 @@
 <!doctype html>
 <html lang="zh-CN">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bear MCP · 工具工作台</title>
-<link rel="stylesheet" href="/ui.css"><script defer src="/ui.js"></script><script defer src="/versions.js"></script><script defer src="/library.js"></script><script defer src="/flows.js"></script>
-<header><div class="wrap row">
+<title>Bear MCP · 企业能力网关</title>
+<link rel="stylesheet" href="/ui.css"><link rel="stylesheet" href="/console.css"><script defer src="/console.js"></script><script defer src="/ui.js"></script><script defer src="/versions.js"></script><script defer src="/library.js"></script><script defer src="/flows.js"></script>
+<body class="studio">
+<header class="rail">
  <div class="brand"><span class="mark"></span>Bear MCP</div>
- <nav><button id="home" class="active">工具工作台</button><button id="flowNav" hidden>工作流</button><button id="shelf">技能与资料</button><button id="create" hidden>工具生产</button><button id="change" hidden>版本管理</button><button id="permissions">访问权限</button><button id="history" hidden>调用审计</button><button id="ops" hidden>运行监测</button></nav>
- <a class="push" id="erp" target="_blank" rel="noopener">模拟 ERP ↗</a><span class="pill green">● 本机沙盒</span>
-</div></header>
+ <nav aria-label="主菜单">
+  <button id="overviewNav">工作概览</button>
+  <small>业务应用</small>
+  <button id="home" class="active">工具工作台</button>
+  <button id="flowNav" hidden>工作流</button>
+  <button id="shelf">技能与资料</button>
+  <small>平台管理</small>
+  <button id="create" hidden>工具生产</button>
+  <button id="change" hidden>版本管理</button>
+  <button id="permissions">访问权限</button>
+  <button id="history" hidden>调用审计</button>
+  <button id="ops" hidden>运行监测</button>
+ </nav>
+ <div class="railBase"><a id="erp" target="_blank" rel="noopener">模拟 ERP <span>↗</span></a><small>LOCAL · 合成数据</small></div>
+</header>
 <main class="wrap">
- <div class="row heading"><div><h1 id="title">库存工具工作台</h1><p id="subtitle">将模拟 ERP 的只读接口发布为 MCP 工具，验证授权与实时数据。</p></div></div>
- <section class="card identity">
-  <div class="row">
-   <strong>测试身份</strong>
-   <select id="user" aria-label="测试身份"><option value="owner">维护人 · owner</option><option value="lin">沙特运营 · lin</option><option value="mei">卡塔尔运营 · mei</option></select>
+ <section class="identity">
+  <div class="row account">
+   <button id="toggleNav" aria-label="打开或收起导航" aria-expanded="false">☰</button>
+   <b class="product">企业能力网关</b><span id="status" class="muted">尚未授权</span>
+   <select class="push" id="user" aria-label="测试身份"><option value="owner">维护人 · owner</option><option value="lin">沙特运营 · lin</option><option value="mei">卡塔尔运营 · mei</option></select>
    <button class="primary" id="link">登录并授权 ERP ↗</button>
    <button id="unlink" hidden>解除绑定</button><button class="quiet" id="logout" hidden>退出</button>
-   <span class="push muted" id="status">尚未绑定 · 仅使用合成数据</span>
   </div>
-  <p id="guide">先用维护人身份授权，在弹出的模拟 ERP 窗口确认账号。可在此切换运营身份做复核。</p>
-  <details id="manual"><summary>手动绑定或连接 MCP</summary>
-   <div class="row"><input id="code" autocomplete="off" aria-label="绑定码" placeholder="粘贴模拟 ERP 一次性绑定码"><button id="redeem">使用绑定码</button><label>有效期 <select id="ttl"><option value="15">15 分钟</option><option value="30">30 分钟</option><option value="60">60 分钟</option></select></label><button id="client">复制 MCP 临时票据</button></div>
-   <p>先选择已发布工具。临时票据仅限本地 LiveStdio 访问选中工具，退出或解除绑定即失效。不要粘贴到聊天或提交到仓库。</p>
+  <details id="manual"><summary>连接 MCP</summary>
+   <div class="connectCard">
+    <p id="guide"></p>
+    <div class="row"><input id="code" class="grow" autocomplete="off" aria-label="绑定码" placeholder="粘贴 ERP 一次性绑定码"><button id="redeem">使用绑定码</button></div>
+    <div class="row"><label>有效期 <select id="ttl"><option value="15">15 分钟</option><option value="30">30 分钟</option><option value="60">60 分钟</option></select></label><button id="client">复制 MCP 临时票据</button></div>
+    <p>先在工作台选择已发布工具。票据仅限本地 LiveStdio 使用，退出或解除绑定即失效。不要粘贴到聊天或提交到仓库。</p>
+   </div>
   </details>
  </section>
+ <div class="row heading"><div><h1 id="title">库存工具工作台</h1><p id="subtitle"></p></div><button id="refreshOverview" class="push" hidden>↻ 刷新概览</button></div>
  <div id="notice" role="status" hidden></div>
+ <section id="overview" hidden>
+  <div id="welcome" class="card">
+   <div class="welcomeTop">
+    <div class="eyebrow">BEAR MCP　 /　电商演示环境</div>
+    <h2>让 AI 查库存，也让权限跟着人走。</h2>
+    <p>选一个测试身份，确认同名 ERP 账号。无需模型密钥。</p>
+    <button id="startAuth">授权并进入工作台　↗</button>
+   </div>
+   <div class="intro"><div><b>01　查实时库存</b><p>在模拟 ERP 改件数，再运行同一个工具。</p></div><div><b>02　验证撤权</b><p>不刷新旧页面再次查询，查看拒绝原因。</p></div><div><b>03　追溯调用</b><p>使用调用编号查到账号、站点与结果。</p></div></div>
+  </div>
+  <div id="overviewData" hidden>
+   <div class="metrics" id="metrics"></div>
+   <div class="overviewGrid"><div class="card" id="pulse"></div><div class="card" id="focus"></div></div>
+   <div class="card" id="recents"></div>
+  </div>
+ </section>
  <div id="workspace">
   <div class="columns">
    <div id="manage">
