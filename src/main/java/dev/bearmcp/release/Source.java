@@ -44,6 +44,13 @@ final class Source {
         } catch (IOException e) { throw new Failure(503,"ERP_UNAVAILABLE"); }
     }
 
+    JsonNode product(String ticket,String site,String sku) {
+        require(site.matches("SA|QA") && sku.matches("[A-Z0-9-]{1,32}"),400,"INVALID_INPUT");
+        var row=request("/products?site="+site+"&sku="+sku,ticket,null);
+        require(site.equals(row.path("site").asText()) && sku.equals(row.path("sku").asText()),502,"ERP_SCHEMA");
+        return row;
+    }
+
     boolean retired() { return request("/status","",null).path("retired").asBoolean(); }
 
     boolean check() {

@@ -24,6 +24,11 @@ public final class SimErp extends LocalApi {
 
     @Override Object route(String method, String path, ObjectNode b, String auth) throws Exception {
         switch (method + " " + path) {
+            // Public synthetic supplier page, like /status. No credential or private data.
+            case "GET /stock":
+                return new Html("<!doctype html><meta charset=utf-8><title>SA 库存核对</title>"
+                        +"<h1>SA / B-100</h1><details><summary id=query>查询可售库存</summary>"
+                        +"<p>可售件数：<span id=stock>"+quantity+"</span></p></details>");
             case "GET /status":
                 return of("service","bear-erp","quantity",quantity,"slow",slow,"retired",retired,"revoked",revoked,
                         "endpoint","GET /inventory","action","inventory.read");
@@ -73,6 +78,7 @@ public final class SimErp extends LocalApi {
                 return of("removed",true);
             case "GET /permissions":
             case "GET /inventory":
+            case "GET /products":
             case "GET /inventory/v2":
                 var identity = grants.get(auth);
                 require(identity != null && identity.until().isAfter(Instant.now()),401,"BIND_REQUIRED");
@@ -90,6 +96,8 @@ public final class SimErp extends LocalApi {
                     case "B-200" -> 0;
                     default -> throw new Failure(404,"SKU_NOT_FOUND");
                 };
+                if (path.equals("/products")) return of("site",site(id),"sku",sku,
+                        "product",of("title",sku.equals("B-100")?"棉质短袖":"帆布手袋","inStock",stock>0));
                 return of("warehouseSku",sku,"region",site(id),path.endsWith("/v2")?"availableQty":"sellable",stock,
                         "asOf",Instant.now().toString(),"internalCost",17,"supplier","fixture-private");
             default: throw new Failure(404,"NOT_FOUND");

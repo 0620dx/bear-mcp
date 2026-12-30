@@ -17,6 +17,7 @@ abstract class LocalApi {
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
             .enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
 
+    record Html(String page) {}
     record Reply(int status, Object value) {}
     static final class Failure extends RuntimeException {
         final int status;
@@ -69,7 +70,7 @@ abstract class LocalApi {
                 require(host.equals(h.getFirst("Host")) && (origin == null || origin.equals("http://" + host)),
                         403, "LOCAL_ONLY");
                 String path = x.getRequestURI().getRawPath(), method = x.getRequestMethod();
-                if (method.equals("GET") && (Set.of("/", "/ui.js", "/ui.css").contains(path) || (page.equals("studio") && Set.of("/versions.js","/library.js","/flows.js","/console.js","/console.css").contains(path)))) {
+                if (method.equals("GET") && (Set.of("/", "/ui.js", "/ui.css").contains(path) || (page.equals("studio") && Set.of("/versions.js","/library.js","/flows.js","/console.js","/console.css","/hub.js","/hub.css").contains(path)))) {
                     String file = path.equals("/") ? page + ".html" : path.equals("/ui.js") ? page + ".js" : path.substring(1);
                     type = path.equals("/") ? "text/html" : path.endsWith(".js") ? "text/javascript" : "text/css";
                     try (var stream = LocalApi.class.getResourceAsStream("/release/" + file)) {
@@ -80,7 +81,7 @@ abstract class LocalApi {
                     if (method.equals("POST")) {
                         var mime = h.getFirst("Content-Type");
                         require(mime != null && mime.split(";", 2)[0].trim().equalsIgnoreCase("application/json"), 415, "JSON_REQUIRED");
-                        int limit=path.equals("/api/import") ? 524288 : 16384;
+                        int limit=Set.of("/api/import","/api/hub/save","/api/hub/inspect").contains(path) ? 524288 : 16384;
                         byte[] data = x.getRequestBody().readNBytes(limit+1);
                         require(data.length <= limit, 413, "BODY_TOO_LARGE");
                         try {
@@ -92,7 +93,7 @@ abstract class LocalApi {
                         require(method.equals("GET"), 405, "METHOD");
                         String query = x.getRequestURI().getRawQuery();
                         if (query != null) {
-                            require(Set.of("/inventory","/inventory/v2").contains(path) && query.matches("site=[A-Z]{2}&sku=[A-Z0-9-]{1,32}"),
+                            require(Set.of("/inventory","/inventory/v2","/products").contains(path) && query.matches("site=[A-Z]{2}&sku=[A-Z0-9-]{1,32}"),
                                     400, "INVALID_QUERY");
                             body.put("site", query.substring(5,7)).put("sku", query.substring(12));
                         }
@@ -100,11 +101,16 @@ abstract class LocalApi {
                     String auth = h.getFirst("Authorization");
                     Object result = route(method, path, body,
                             auth != null && auth.startsWith("Bearer ") ? auth.substring(7) : "");
-                    if (result instanceof Reply reply) {
-                        status = reply.status();
-                        result = reply.value();
+                    if (result instanceof Html html) {
+                        type = "text/html";
+                        bytes = html.page().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    } else {
+                        if (result instanceof Reply reply) {
+                            status = reply.status();
+                            result = reply.value();
+                        }
+                        bytes = JSON.writeValueAsBytes(result);
                     }
-                    bytes = JSON.writeValueAsBytes(result);
                 }
             } catch (Failure e) {
                 status = e.status;

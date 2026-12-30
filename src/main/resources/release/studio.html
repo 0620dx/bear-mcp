@@ -2,18 +2,19 @@
 <html lang="zh-CN">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bear MCP · 企业能力网关</title>
-<link rel="stylesheet" href="/ui.css"><link rel="stylesheet" href="/console.css"><script defer src="/console.js"></script><script defer src="/ui.js"></script><script defer src="/versions.js"></script><script defer src="/library.js"></script><script defer src="/flows.js"></script>
+<link rel="stylesheet" href="/ui.css"><link rel="stylesheet" href="/console.css"><script defer src="/console.js"></script><script defer src="/ui.js"></script><script defer src="/versions.js"></script><script defer src="/library.js"></script><script defer src="/flows.js"></script><link rel="stylesheet" href="/hub.css"><script defer src="/hub.js"></script>
 <body class="studio">
 <header class="rail">
  <div class="brand"><span class="mark"></span>Bear MCP</div>
  <nav aria-label="主菜单">
   <button id="overviewNav">工作概览</button>
   <small>业务应用</small>
+  <button id="hubNav" hidden>工具中心</button>
   <button id="home" class="active">工具工作台</button>
   <button id="flowNav" hidden>工作流</button>
   <button id="shelf">技能与资料</button>
   <small>平台管理</small>
-  <button id="create" hidden>工具生产</button>
+  <button id="create" hidden>工具生产 · 导入</button>
   <button id="change" hidden>版本管理</button>
   <button id="permissions">访问权限</button>
   <button id="history" hidden>调用审计</button>
@@ -324,6 +325,58 @@ UNKNOWN</textarea>
       <p id="deliveryHint"></p>
      </div>
     </div>
+   </div>
+  </div>
+ </section>
+ <section id="hubPanel" hidden>
+  <div class="row hubTop"><p id="hubCount"></p>
+   <button id="hubRefresh" class="quiet push">刷新</button>
+   <button id="hubNew" class="primary">＋ 新建工具</button>
+  </div>
+  <div class="hubLayout">
+   <section class="card hubShelf">
+    <h2>我的工具</h2><div id="hubList"></div>
+    <p class="muted">已有库存工具仍在「工具工作台」。库存批量巡检请到「工作流」。</p>
+   </section>
+   <div>
+    <section class="card" id="hubChoose">
+     <h2 id="hubPrompt">选择工具来源</h2><p id="hubIntro">先选择数据从哪里来，再定义 AI 能看到哪些字段。</p>
+     <div class="hubKinds">
+      <button id="hubApi"><b>GET</b><strong>API 工具</strong><span>连接已登记的只读接口，指定查询参数和返回字段。</span></button>
+      <button id="hubWeb"><b>JSONL</b><strong>Browser-Agent 工作流</strong><span>选择录制文件，核对点击和提取步骤，用原引擎回放。</span></button>
+     </div>
+    </section>
+    <section class="card" id="hubEditor" hidden>
+     <div class="row"><h2 id="hubHeading"></h2><span id="hubStatus" class="push pill"></span></div>
+     <fieldset id="hubForm">
+      <h3>01　数据来源</h3>
+      <label class="block" id="hubPick">已登记的只读接口<select id="hubSource"></select></label>
+      <div id="hubUpload">
+       <div class="row"><input id="hubFile" type="file" accept=".json,.jsonl" aria-label="录制文件"><button id="hubExample">载入库存样本</button></div>
+       <p>选择 workflows.jsonl 或单条录制 JSON。仅接受已登记的本机 Playwright 录制，不执行上传的脚本。</p>
+       <div class="row" id="hubRows" hidden><select id="hubRow" aria-label="选择录制"></select><button id="hubInspect">核对录制</button></div>
+      </div>
+      <div id="hubEndpoint"></div>
+      <h3>02　基本信息与权限</h3>
+      <div class="pair">
+       <label>工具标识<input id="hubName" maxlength="48" placeholder="hub_ 开头"></label>
+       <label>开放范围<select id="hubAudience"><option value="owner">仅维护人</option><option value="lin">维护人 + 沙特运营</option><option value="mei">维护人 + 卡塔尔运营</option><option value="both">全部测试账号</option></select></label>
+       <label class="wide">用途说明<input id="hubDesc" maxlength="160"></label>
+      </div>
+      <h3>03　输入与输出</h3>
+      <p>左边是来源字段，右边是 AI 使用的名称。取消勾选可隐藏输出。站点由授权决定。</p>
+      <div id="hubFields"></div>
+      <button id="hubSave" class="primary actions">保存草稿</button>
+     </fieldset>
+     <section id="hubRunBox">
+      <h3 id="hubRunTitle"></h3><div id="hubArgs" class="pair"></div>
+      <div class="row actions">
+       <button id="hubRun" class="primary">试调草稿</button><button id="hubPublish">发布工具</button>
+       <button id="hubTicket">复制 MCP 票据</button><button id="hubOff" class="danger push">停用</button>
+      </div>
+      <p id="hubHelp"></p><pre id="hubOutput" hidden></pre>
+     </section>
+    </section>
    </div>
   </div>
  </section>

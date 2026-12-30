@@ -118,6 +118,7 @@ final class Catalog {
     synchronized Tool change(Tool expected, Tool next) throws IOException {
         require(!state.connection().isEmpty(),409,"CONNECT_FIRST");
         var copy = new TreeMap<>(state.tools());
+        if(expected==null)require(!next.name().startsWith("hub_"),400,"RESERVED_HUB");
         require(copy.get(next.name()) == expected,409,"STALE_TOOL");
         copy.put(next.name(),next);
         var policy=state.policy();
@@ -138,6 +139,7 @@ final class Catalog {
         var tracks=new TreeMap<>(state.tracks());
         var policy=state.policy();
         for (var t:drafts) {
+            require(!t.name().startsWith("hub_"),400,"RESERVED_HUB");
             require(tools.putIfAbsent(t.name(),t)==null,409,"NAME_EXISTS");
             tracks.put(t.name(),Track.initial(t));
             policy=policy.event("owner","DRAFT",t.name(),t.source());

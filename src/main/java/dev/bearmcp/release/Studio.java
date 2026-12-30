@@ -17,6 +17,7 @@ public final class Studio extends LocalApi {
     private final Catalog catalog;
     private final Flows flows;
     private final AuditLog audit;
+    private final ToolHub hub;
     private final Map<String,Session> sessions = new ConcurrentHashMap<>();
     private final CallBudget budget = new CallBudget(Integer.parseInt(System.getenv().getOrDefault("BEAR_CALLS_PER_MINUTE","30")));
     private record Client(Session session, String only, String id, long until) {
@@ -42,6 +43,7 @@ public final class Studio extends LocalApi {
         catalog = new Catalog(dir);
         flows=Flows.enabled()?new Flows(dir):null;
         audit = new AuditLog(dir);
+        hub="1".equals(System.getenv("BEAR_CONSOLE"))?new ToolHub(dir,erp):null;
     }
 
     public static void main(String[] args) throws Exception {
@@ -87,10 +89,14 @@ public final class Studio extends LocalApi {
                 var state=catalog.snapshot();
                 var flow=flows!=null?flows.plan(only):null;
                 if(flow!=null)require(new Runner(s,null,site).allows(flow),403,"PLATFORM_DENIED");
-                var selected=state.tools().get(flow==null?only:flow.tool());
-                require(selected!=null && selected.live(),403,"PLATFORM_DENIED");
-                until=Math.min(until,state.policy().permittedUntil(selected,s.user,site,now));
-                require(until>now,403,"PLATFORM_DENIED");
+                var spec=hub==null?null:hub.find(only);
+                if(spec!=null)require(hub.visible(spec,s.user,site),403,"PLATFORM_DENIED");
+                else{
+                    var selected=state.tools().get(flow==null?only:flow.tool());
+                    require(selected!=null && selected.live(),403,"PLATFORM_DENIED");
+                    until=Math.min(until,state.policy().permittedUntil(selected,s.user,site,now));
+                    require(until>now,403,"PLATFORM_DENIED");
+                }
             }
             String clientToken = token();
             var next=new Client(s,only,token(),until);
@@ -301,6 +307,88 @@ public final class Studio extends LocalApi {
         public void close(){session.active=false;unbind(session);}
     }
 
+    private Reply runHub(Session s,Client client,ToolHub.Spec spec,ObjectNode arguments,boolean test) throws IOException {
+        String trace=token(),site="-",status="INTERNAL",runId="",workflowId="";
+        long start=System.nanoTime();
+        boolean entered=false;
+        try{
+            String grant=s.grant;
+            budget.enter(s.user,System.currentTimeMillis());
+            entered=true;
+            if(!test){
+                require(spec.live(),403,"NOT_PUBLISHED");
+                require(client==null||client.allows(spec.name()),403,"CLIENT_DENIED");
+                require(spec.allows(s.user),403,"PLATFORM_DENIED");
+            }
+            site=erp.scope(s.user,grant);
+            var result=hub.invoke(spec,arguments,site,grant);
+            runId=result.path("runId").asText();
+            workflowId=result.path("workflowId").asText();
+            require(s.valid() && grant.equals(s.grant) && site.equals(erp.scope(s.user,grant)),403,"BIND_REQUIRED");
+            require(client==null || (client.valid() && clients.containsValue(client)),403,"CLIENT_DENIED");
+            require(hub.find(spec.name())==spec,409,"STALE_TOOL");
+            if(test)hub.transition(spec,"TESTED");
+            status="OK";
+            return new Reply(200,result.put("traceId",trace));
+        }catch(Failure e){
+            status=e.code;
+            return new Reply(e.status,of("traceId",trace,"error",status));
+        }finally{
+            if(entered)budget.leave(s.user);
+            var record=new HashMap<String,Object>(of("traceId",trace,"at",Instant.now().toString(),"user",s.user,
+                    "tool",spec.name(),"site",site,"status",status,"version",spec.revision().substring(0,8),
+                    "elapsedMs",(System.nanoTime()-start)/1_000_000,"channel",test?"PREVIEW":client==null?"HTTP":"MCP"));
+            if(!runId.isEmpty()){record.put("runId",runId);record.put("workflowId",workflowId);}
+            audit.append(record);
+        }
+    }
+
+    private Object manageHub(Session s,String op,ObjectNode body) throws IOException {
+        if(op.equals("GET /api/hub")){
+            String site=erp.scope(s.user,s.grant);
+            var items=new ArrayList<Object>();
+            for(var spec:hub.list()){
+                if(s.admin())items.add(spec);
+                else if(hub.visible(spec,s.user,site))
+                    items.add(of("name",spec.name(),"description",spec.description(),"status","LIVE",
+                            "inputs",spec.inputs(),"source",spec.source()));
+            }
+            return of("items",items,"sources",s.admin()?hub.sources.all():List.of(),
+                    "sample",s.admin()?hub.sources.sample:of(),
+                    "runner",BrowserReplay.configured(),"site",site);
+        }
+        require(s.admin(),403,"ADMIN_REQUIRED");
+        if(op.equals("POST /api/hub/inspect")){
+            keys(body,"recording");
+            erp.scope(s.user,s.grant);
+            var normalized=HubSources.normalize(body.path("recording"));
+            return hub.sources.all().stream().filter(ep->normalized.equals(ep.recording()))
+                    .findFirst().orElseThrow(()->new Failure(400,"RECORDING_MISMATCH"));
+        }
+        if(op.equals("POST /api/hub/test")){
+            keys(body,"name","revision","arguments");
+            require(body.path("arguments").isObject(),400,"INVALID_INPUT");
+            var t=hub.transition(hub.current(body),"DRAFT");
+            return runHub(s,null,t,(ObjectNode)body.get("arguments"),true);
+        }
+        boolean disable=op.equals("POST /api/hub/disable");
+        if(!disable)erp.scope(s.user,s.grant);
+        ToolHub.Spec next;
+        synchronized(catalog){
+            if(op.equals("POST /api/hub/save")){
+                require(!catalog.snapshot().tools().containsKey(body.path("name").asText()),409,"NAME_EXISTS");
+                next=hub.save(body);
+            }else{
+                keys(body,"name","revision");
+                require(disable||op.equals("POST /api/hub/publish"),404,"NOT_FOUND");
+                next=hub.transition(hub.current(body),disable?"OFF":"LIVE");
+                if(disable)clients.values().removeIf(c->c.only().equals(next.name()));
+            }
+            catalog.update(policy->policy.event(s.user,next.status(),next.name(),next.audience()));
+        }
+        return next;
+    }
+
     @Override Object route(String method,String path,ObjectNode b,String auth) throws Exception {
         String op = method + " " + path;
         if (op.equals("GET /health")) return of("service","bear-studio","erp",erp.base,"flows",flows!=null,"console","1".equals(System.getenv("BEAR_CONSOLE")));
@@ -329,6 +417,9 @@ public final class Studio extends LocalApi {
                         available.add(t.schema(site));
                     }
                 }
+                if(hub!=null)for(var spec:hub.list()){
+                    if((client==null||client.allows(spec.name())) && hub.visible(spec,s.user,site))available.add(spec.schema());
+                }
                 if(flows!=null) available.addAll(flows.schemas(new Runner(s,client,site)));
                 return of("tools",available,"site",site);
             } catch (Failure e) {
@@ -341,9 +432,12 @@ public final class Studio extends LocalApi {
                 var runner=new Runner(s,client,null);
                 return flows.submit(runner,runner.boundSite,name,b);
             }
+            var spec=hub==null?null:hub.find(name);
+            if(spec!=null)return runHub(s,client,spec,b,false);
             return execute(s,name,b,false,client);
         }
         require(client == null,403,"TOOL_ONLY");
+        if(hub!=null && path.startsWith("/api/hub"))return manageHub(s,op,b);
         if(flows!=null && path.startsWith("/api/flows")){
             var runner=new Runner(s,null,null);
             String site=runner.boundSite;

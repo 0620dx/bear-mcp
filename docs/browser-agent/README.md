@@ -1,5 +1,7 @@
 # Browser-Agent × Bear MCP｜录制、导入与回放核查
 
+> 本文记录旧版离线预览的实验。新版已在[工具中心](../tool-hub.md)接入受控本机回放；这里的 preview.html 仍然只预览，不可执行。
+
 对照版本：[Browser-Agent 1.13.0](https://github.com/0620dx/Browser-Agent/tree/ae40718d9d8909ffdac727f0d38d515f5bb4c9e7) / [Bear MCP 演示工作台](https://github.com/0620dx/bear-mcp/tree/7d699f6a2f9c0ae261a5f05fb0d3bc25c81f97bf)。本次只做源码核对、原引擎实验和独立预览，不改变两边的服务。仓库只附本机合成样本，不含个人录制、浏览器资料或业务数据。
 
 **结论：保留原来的浏览器执行器，把一整条审核过的录制封装成一个业务工具。** 不把用户的每次点击变成 MCP 工具，也不让模型直接上传动作、URL 或 JS。当前两个项目还不能直接互导。

@@ -1,0 +1,17 @@
+.hubTop{margin:0 0 18px}.hubLayout{display:grid;grid-template-columns:minmax(230px,27%) minmax(0,1fr);gap:18px;align-items:start}
+.hubLayout>*{min-width:0}.hubLayout p,.hubLayout button,.hubLayout label,#hubEndpoint{overflow-wrap:anywhere;white-space:normal}
+#hubList{display:grid;gap:8px;margin:14px 0;max-height:55vh;overflow:auto}
+#hubList button{display:grid;grid-template-columns:1fr auto;gap:5px;text-align:left;width:100%;align-items:center;padding:13px}
+#hubList button.selected,.hubKinds button:hover{background:#e7f7ef;border-color:#34927d;color:#105d4b}
+#hubList small{grid-column:1/-1}.hubKinds{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:24px}
+.hubKinds button{text-align:left;padding:24px;border-radius:15px;display:grid;gap:12px}
+.hubKinds b{background:#ddf7ed;color:#14755c;border-radius:9px;justify-self:start;padding:5px 10px;font:600 14px monospace}
+.hubKinds button+button b{background:#e7f0fc;color:#215d8e}.hubKinds strong{font-size:18px}.hubKinds span,#hubList small{font-weight:400;color:#506571;line-height:1.7}
+#hubForm{padding:0;border:0;min-width:0;margin:0}#hubPanel h3{margin:19px 0 11px;padding-top:16px;border-top:1px solid var(--line);font-size:15px}
+#hubEndpoint:not(:empty){margin-top:12px;background:#eff6f5;padding:12px 16px;border-radius:10px;font-size:13px;line-height:1.8}
+#hubFields label{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:center;padding:3px 0}
+#hubFields span{display:flex;align-items:center;gap:7px}#hubFields input[type=checkbox]{width:auto;margin:0}
+#hubArgs:empty:before{content:'无额外参数，按授权站点运行';color:#59717a}
+#hubOutput{white-space:pre-wrap;overflow-wrap:anywhere;max-height:380px}
+#hubPanel input,#hubPanel select{min-width:0;max-width:100%}
+@media(max-width:840px){.hubLayout,.hubKinds{grid-template-columns:minmax(0,1fr)}#hubList{max-height:205px}.hubKinds button{padding:16px}.hubLayout .pair{grid-template-columns:minmax(0,1fr)}}

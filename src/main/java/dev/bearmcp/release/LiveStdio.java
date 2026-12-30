@@ -20,7 +20,7 @@ public final class LiveStdio {
     private boolean initialized;
 
     private JsonNode fetch(String path, JsonNode args) throws Exception {
-        var req = HttpRequest.newBuilder(URI.create(base+path)).timeout(Duration.ofSeconds(5))
+        var req = HttpRequest.newBuilder(URI.create(base+path)).timeout(Duration.ofSeconds(path.startsWith("/hub_") ? 40 : 5))
                 .header("Authorization","Bearer "+ticket);
         if (args != null) req.header("Content-Type","application/json")
                 .POST(HttpRequest.BodyPublishers.ofByteArray(JSON.writeValueAsBytes(args)));

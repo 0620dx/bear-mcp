@@ -2,7 +2,16 @@
 
 面向电商团队的 MCP 企业能力网关演示。把只读库存 API 发布为工具，按员工本人 ERP 权限调用，再把使用步骤、提示词与业务口径交给同事。HTTP、MCP stdio、版本管理和权限校验实际运行；账号、库存和销量均为合成示例。只监听本机，不用于生产。
 
-[Browser-Agent 录制导入预览与接入说明](docs/browser-agent/README.md) · 支持离线查看 JSON / JSONL，生成待审核的引用草稿。此原型不执行网页操作，也不发布工具。
+## 新入口 · 工具中心
+
+Windows 双击 `start-hub.cmd`，看到 Ready 后打开 [工具中心所在工作台](http://127.0.0.1:18102/)，选 **owner** 并在模拟 ERP 确认授权。左侧进入 **工具中心 → 新建工具**：
+
+- **API 工具**：使用内置商品信息、库存 GET 或已登记的本机只读接口。配置参数与返回字段，保存草稿 → 试调 → 发布。
+- **Browser-Agent 工作流**：载入库存样本或核对 JSON / JSONL，使用原引擎回放。需另备 Browser-Agent、Node、Playwright 和 Chrome。仅限已登记的本机静态单页点击与 XPath 提取。默认 Docker 镜像不含浏览器执行器。
+
+[安装、来源登记和完整示例](docs/tool-hub.md) · [模拟 ERP 18103](http://127.0.0.1:18103/) · [早期独立离线预览](docs/browser-agent/README.md)
+
+![工具中心](docs/tool-hub.png)
 
 ## 快速开始 · 统一工作台
 

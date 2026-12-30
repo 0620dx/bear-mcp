@@ -38,7 +38,7 @@ final class AuditLog {
 
     private static void put(PreparedStatement stmt,JsonNode value) throws IOException,SQLException {
         var clean=JSON.createObjectNode();
-        for(String key:List.of("traceId","at","user","tool","site","channel","version","status","elapsedMs"))
+        for(String key:List.of("traceId","at","user","tool","site","channel","version","status","elapsedMs","runId","workflowId"))
             if(value.has(key) && value.get(key).isValueNode()) clean.set(key,value.get(key));
         if(!clean.path("traceId").asText().matches("[a-f0-9-]{36}")) throw new IOException("Invalid trace ID");
         stmt.setString(1,clean.get("traceId").asText());
